@@ -187,6 +187,38 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offse
 .tabs button{display:inline-flex;align-items:center;gap:7px}
 .tab-ico{width:17px;height:17px;flex:none;opacity:.85}
 .tabs button.on .tab-ico{color:var(--accent);opacity:1}
+/* abas: destaque que desliza até a aba escolhida */
+.tabs{position:relative;padding:4px 0}
+.tabs button{position:relative;z-index:1;border-bottom:0;margin-bottom:0;border-radius:10px;transition:color .2s}
+.tabs button.on{color:var(--accent)}
+.tabs button:hover:not(.on){color:var(--ink)}
+.tab-ind{position:absolute;left:0;top:4px;bottom:4px;width:0;border-radius:10px;background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent);transition:transform .35s cubic-bezier(.4,0,.2,1),width .35s cubic-bezier(.4,0,.2,1),opacity .2s;pointer-events:none;z-index:0}
+/* troca de tela: o conteúdo sobe e aparece, um quadro depois do outro */
+@keyframes telaEntra{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes telaMes{from{opacity:.25;transform:translateY(6px)}to{opacity:1;transform:none}}
+#view.entra>div>*,#view.entra>div>.grid2>*{animation:telaEntra .42s cubic-bezier(.2,.7,.2,1) both}
+#view.entra>div>*:nth-child(2),#view.entra>div>.grid2>*:nth-child(2){animation-delay:.06s}
+#view.entra>div>*:nth-child(3){animation-delay:.12s}
+#view.entra>div>*:nth-child(4){animation-delay:.18s}
+#view.entra-mes{animation:telaMes .28s ease-out both}
+.kpi,.card{transition:transform .2s,box-shadow .2s,border-color .2s}
+@media (hover:hover){.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.06)}}
+.months button{transition:background-color .25s,color .25s,border-color .25s,transform .15s}
+.months button:active,.years button:active,.btn:active,.tabs button:active{transform:scale(.96)}
+/* botão de tema: sol e lua que giram */
+.tema-btn{position:relative;overflow:hidden}
+.tm-ico{position:absolute;inset:0;display:grid;place-items:center;transition:transform .5s cubic-bezier(.4,0,.2,1),opacity .3s}
+.tm-ico svg{width:18px;height:18px}
+.tm-sol{color:#e8a20c}
+.tm-lua{color:var(--accent)}
+.tema-btn:not(.escuro) .tm-sol{transform:rotate(90deg) scale(.4);opacity:0}
+.tema-btn:not(.escuro) .tm-lua{transform:none;opacity:1}
+.tema-btn.escuro .tm-lua{transform:rotate(-90deg) scale(.4);opacity:0}
+.tema-btn.escuro .tm-sol{transform:none;opacity:1}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){z-index:2}
+html.tema-fade *{transition:background-color .35s,color .35s,border-color .35s!important}
+@media (prefers-reduced-motion:reduce){#view.entra>div>*,#view.entra>div>.grid2>*,#view.entra-mes{animation:none}.tab-ind,.tm-ico{transition:none}.kpi:hover{transform:none}}
 .rblink{color:var(--accent)}
 .rb-lista{overflow:auto;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:10px}
 .rb-pessoa{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -411,6 +443,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offse
     </div>
     <div class="hright">
       <nav class="years" id="years" aria-label="Ano"></nav>
+      <button class="iconbtn tema-btn" id="tema" type="button" title="Mudar o tema" aria-label="Mudar o tema"></button>
       <button class="iconbtn" id="eye" title="Esconder valores" aria-label="Esconder valores"></button>
       <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusTxt">Neste aparelho</span></div>
     </div>
@@ -429,6 +462,6 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offse
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
