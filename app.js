@@ -756,7 +756,7 @@ function rosca(cl){
   const NCOR=14, tot=cl.reduce((a,[,v])=>a+v,0);   // cada categoria tem a sua fatia (as cores repetem só depois da 14ª)
   const fatias=cl.map(([k,v],i)=>({k,v,c:`var(--s${i%NCOR+1})`}));
   const R=92,r=60,C=100, pt=(rad,a)=>[C+rad*Math.sin(a),C-rad*Math.cos(a)];
-  let a0=0;
+  let a0=-Math.PI/2;   // começa às 9 horas: as maiores fatias ficam em cima e as menores embaixo
   const paths=fatias.map((f,i)=>{
     const fr=tot?f.v/tot:0, a1=a0+fr*2*Math.PI; let d;
     if(fr>=0.9999){d=`M${C} ${C-R}A${R} ${R} 0 1 1 ${C-0.01} ${C-R}ZM${C} ${C-r}A${r} ${r} 0 1 0 ${C+0.01} ${C-r}Z`;}
