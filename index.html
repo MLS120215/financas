@@ -148,6 +148,42 @@ td.num{white-space:nowrap}
 .ico-cofre{width:14px;height:14px;vertical-align:-2px;flex:none}
 .modal-edit{gap:14px}
 .modal-bt.um{grid-template-columns:1fr}
+.addlanc{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;font-size:14px;border-radius:10px}
+.addlanc span{font-size:20px;line-height:1;font-weight:400}
+.ed-mais{display:flex;align-items:center;gap:6px;justify-content:center;cursor:pointer}
+.ed-grid .ed-lab,.form-lab{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.form-lab{font-size:12px;font-weight:500}
+select.field{-webkit-appearance:none;appearance:none;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a968f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center/16px;padding-right:34px;cursor:pointer}
+.catpick{position:relative;min-width:0}
+.cp-menu.up{top:auto;bottom:calc(100% + 6px)}
+:root{--chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111714' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}}
+:root[data-theme="dark"]{--chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111714' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:20px;height:20px;min-width:20px;margin:0;border:2px solid var(--line);border-radius:6px;background:var(--surface) no-repeat center/14px;cursor:pointer;vertical-align:middle;transition:background-color .12s,border-color .12s}
+input[type=checkbox]:hover{border-color:var(--accent)}
+input[type=checkbox]:checked{background-color:var(--accent);border-color:var(--accent);background-image:var(--chk)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cp-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;font:inherit;font-size:15px;color:var(--ink)}
+.form .cp-btn{font-size:14px}
+.cp-btn .cp-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-btn svg{width:16px;height:16px;color:var(--muted);flex:none;transition:transform .15s}
+.cp-btn[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cp-btn[aria-expanded="true"] svg{transform:rotate(180deg);color:var(--accent)}
+.cp-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:70;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.18);padding:6px;animation:mdIn .12s ease-out}
+.cp-lista{max-height:min(46vh,280px);overflow:auto;display:flex;flex-direction:column}
+.cp-opt{display:grid;grid-template-columns:minmax(0,1fr) 18px;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--ink);font:500 14px var(--body);text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer}
+.cp-opt span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-opt:hover,.cp-opt:focus-visible{background:var(--bg);outline:none}
+.cp-opt.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.cp-ck svg{width:16px;height:16px;color:var(--accent)}
+.cp-nova{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.cp-addbtn{width:100%;border:0;background:none;color:var(--accent);font:600 14px var(--body);text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer}
+.cp-addbtn:hover,.cp-addbtn:focus-visible{background:var(--accent-soft);outline:none}
+.cp-addrow{display:flex;gap:6px;padding:4px}
+.cp-addrow[hidden]{display:none}
+.cp-addrow .field{flex:1;min-width:0;padding:8px}
+.cp-addrow .btn{padding:8px 12px}
+@media (max-width:640px){.cp-menu{position:fixed;left:10px;right:10px;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));min-width:0;padding:8px;box-shadow:0 -6px 30px rgba(0,0,0,.18),0 0 0 100vmax rgba(10,20,15,.35)}.cp-opt,.cp-addbtn{padding:13px 10px;font-size:15px}.cp-lista{max-height:52vh}}
 .tabs button{display:inline-flex;align-items:center;gap:7px}
 .tab-ico{width:17px;height:17px;flex:none;opacity:.85}
 .tabs button.on .tab-ico{color:var(--accent);opacity:1}
@@ -393,6 +429,6 @@ td.num{white-space:nowrap}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

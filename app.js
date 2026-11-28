@@ -375,6 +375,63 @@ document.addEventListener('click',e=>{if(FP&&e.target.isConnected&&!e.target.clo
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FP&&!document.querySelector('.modal')){if(FSTEP){FSTEP=null;}else{FP=null;}render();}});
 
 function catOpts(tipo,sel){const l=cats(tipo);return l.concat(sel&&!l.includes(sel)?[sel]:[]).map(c=>`<option ${c===sel?'selected':''}>${esc(c)}</option>`).join('');}
+/* ---------- seletor de categoria com o visual do app (lista própria + "Nova categoria") ---------- */
+function catPick(id,tipo,sel){
+  sel=sel||cats(tipo)[0]||'Outros';
+  return `<div class="catpick" data-tipo="${esc(tipo)}"><input type="hidden" id="${id}" value="${esc(sel)}">
+    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="cp-menu" role="listbox" hidden></div></div>`;
+}
+function tipoPick(id,sel){
+  return `<div class="catpick" data-kind="tipo"><input type="hidden" id="${id}" value="${esc(sel)}">
+    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="cp-menu" role="listbox" hidden></div></div>`;
+}
+function cpMontar(box){
+  if(box.dataset.kind==='tipo'){const atual=box.querySelector('input[type=hidden]').value;
+    box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${TIPOS.map(c=>`<button type="button" class="cp-opt ${c===atual?'on':''}" role="option" aria-selected="${c===atual}" data-cp="${esc(c)}"><span>${esc(c)}</span><span class="cp-ck">${c===atual?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
+  const tipo=box.dataset.tipo, atual=box.querySelector('input[type=hidden]').value, l=cats(tipo);
+  const lista=l.concat(atual&&!l.includes(atual)?[atual]:[]);
+  box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${lista.map(c=>`<button type="button" class="cp-opt ${c===atual?'on':''}" role="option" aria-selected="${c===atual}" data-cp="${esc(c)}"><span>${esc(c)}</span><span class="cp-ck">${c===atual?ICO_OK:''}</span></button>`).join('')}</div>
+    <div class="cp-nova"><button type="button" class="cp-addbtn">+ Nova categoria</button>
+      <div class="cp-addrow" hidden><input class="field cp-addin" placeholder="Nome da categoria" maxlength="40" aria-label="Nome da nova categoria"><button type="button" class="btn cp-addok">Adicionar</button></div></div>`;
+}
+function cpPosicionar(box){
+  const m=box.querySelector('.cp-menu'), l=m.querySelector('.cp-lista'); m.classList.remove('up'); l.style.maxHeight='';
+  if(matchMedia('(max-width:640px)').matches) return;
+  const r=box.querySelector('.cp-btn').getBoundingClientRect(), extra=m.offsetHeight-l.offsetHeight+20;
+  const baixo=innerHeight-r.bottom-12, cima=r.top-12, cheio=m.offsetHeight+8;
+  if(cheio>baixo&&cima>baixo) m.classList.add('up');
+  const esp=(m.classList.contains('up')?cima:baixo)-extra;
+  l.style.maxHeight=Math.max(120,Math.min(280,esp))+'px';
+}
+function cpFechar(exceto){document.querySelectorAll('.catpick .cp-menu:not([hidden])').forEach(m=>{if(m.parentElement===exceto)return;m.hidden=true;m.parentElement.querySelector('.cp-btn').setAttribute('aria-expanded','false');});}
+function cpEscolher(box,c){const inp=box.querySelector('input[type=hidden]');inp.value=c;box.querySelector('.cp-txt').textContent=c;cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
+function setCatPick(id,tipo,sel){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(l[0]||'Outros');inp.value=v;box.querySelector('.cp-txt').textContent=v;}
+function cpNova(box){
+  const inp=box.querySelector('.cp-addin'), n=inp.value.trim(), tipo=box.dataset.tipo;
+  if(!n){inp.focus();return;}
+  const ex=cats(tipo).find(c=>c.toLowerCase()===n.toLowerCase());
+  if(!ex){const st=settings(), e=Object.assign({},st.catsExtra), oc=Object.assign({},st.catsOcultas);
+    if((oc[tipo]||[]).some(c=>c.toLowerCase()===n.toLowerCase())) oc[tipo]=oc[tipo].filter(c=>c.toLowerCase()!==n.toLowerCase()); else e[tipo]=[...(e[tipo]||[]),n];
+    setSetting({catsExtra:e,catsOcultas:oc});}
+  cpEscolher(box,ex||n); showBanner(ex?`A categoria "${ex}" já existia e foi escolhida.`:`Categoria "${n}" criada em ${tipo}. Ela também aparece em Ajustes → Categorias.`);
+}
+document.addEventListener('click',e=>{
+  const box=e.target.closest&&e.target.closest('.catpick');
+  if(!box){cpFechar();return;}
+  if(e.target.closest('.cp-btn')){const m=box.querySelector('.cp-menu');const abrir=m.hidden;cpFechar(box);if(abrir){cpMontar(box);m.hidden=false;cpPosicionar(box);box.querySelector('.cp-btn').setAttribute('aria-expanded','true');const on=m.querySelector('.cp-opt.on')||m.querySelector('.cp-opt');on&&on.scrollIntoView({block:'nearest'});on&&on.focus();}else{m.hidden=true;box.querySelector('.cp-btn').setAttribute('aria-expanded','false');}return;}
+  const o=e.target.closest('.cp-opt'); if(o){cpEscolher(box,o.dataset.cp);return;}
+  if(e.target.closest('.cp-addbtn')){box.querySelector('.cp-addbtn').hidden=true;const r=box.querySelector('.cp-addrow');r.hidden=false;r.querySelector('input').focus();return;}
+  if(e.target.closest('.cp-addok')){cpNova(box);return;}
+},true);
+document.addEventListener('keydown',e=>{
+  const box=e.target.closest&&e.target.closest('.catpick'); if(!box) return;
+  const m=box.querySelector('.cp-menu');
+  if(e.key==='Enter'&&e.target.classList.contains('cp-addin')){e.preventDefault();e.stopImmediatePropagation();cpNova(box);return;}
+  if(e.key==='Escape'&&!m.hidden){e.preventDefault();e.stopImmediatePropagation();cpFechar();box.querySelector('.cp-btn').focus();return;}
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!m.hidden){const os=[...m.querySelectorAll('.cp-opt,.cp-addbtn:not([hidden])')];const i=os.indexOf(document.activeElement);const n=os[Math.max(0,Math.min(os.length-1,i+(e.key==='ArrowDown'?1:-1)))];if(n){e.preventDefault();n.focus();}}
+},true);
 function tipoOpts(sel){return TIPOS.map(t=>`<option ${t===sel?'selected':''}>${t}</option>`).join('');}
 /* ---------- filtros e datas dos lançamentos ---------- */
 let CARDFORM=false;   // formulário de novo cartão aberto?
@@ -424,8 +481,8 @@ function janelaEditar(i){
       <label class="ed-full">Descrição<input class="field" id="eDesc" value="${esc(it.desc)}" required></label>
       <label>Data<input class="field" type="date" id="eData" value="${dd}"></label>
       <label>Valor (R$)<input class="field" id="eVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(it.valor)}" placeholder="0,00" required></label>
-      <label>Tipo<select class="field" id="eTipo">${tipoOpts(it.tipo)}</select></label>
-      <label>Categoria<select class="field" id="eCat">${catOpts(it.tipo,it.cat)}</select></label>
+      <div class="ed-lab">Tipo${tipoPick('eTipo',it.tipo)}</div>
+      <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat)}</div>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${ENTRADA.has(it.tipo)?'Já recebido':'Já pago'}</span></label>
     </div>
@@ -435,7 +492,7 @@ function janelaEditar(i){
   const q=id=>w.querySelector('#'+id);
   const avisoMove=()=>{const dt=q('eData').value,el=q('eMove');if(/^\d{4}-\d\d-\d\d$/.test(dt)&&dt.slice(0,7)!==`${y}-${pad(m)}`){const ny=+dt.slice(0,4),nm=+dt.slice(5,7)-1;el.textContent=`Ao salvar, este lançamento passa para ${MESL[nm]} de ${ny}.`;el.hidden=false;}else el.hidden=true;};
   q('eData').addEventListener('input',avisoMove); q('eData').addEventListener('change',avisoMove);
-  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;q('eCat').innerHTML=catOpts(t,cats(t).includes(c)?c:(cats(t)[0]||'Outros'));q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c);q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('eDesc').value.trim(), v=hide()&&!q('eVal').value?it.valor:parseBR(q('eVal').value), dt=q('eData').value;
@@ -463,7 +520,7 @@ function janelaEditarCompra(id){
     <div class="sj-top"><div><h2 id="ecT">Editar compra</h2><div class="note">${esc(k.nome||'Cartão')} · ${x.data?fmtData(x.data):'sem data'}${parc?` · parcela ${x.parcela} de ${x.total}`:''}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
     <div class="ed-grid">
       <label class="ed-full">Descrição<input class="field" id="ecDesc" value="${esc(x.desc)}" required></label>
-      <label>Categoria<select class="field" id="ecCat">${catOpts('Despesa',x.cat)}</select></label>
+      <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat)}</div>
       <label>Valor${parc?' da parcela':''} (R$)<input class="field" id="ecVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(x.valor)}" placeholder="0,00" required></label>
       ${podeSep?`<label class="ed-full ed-chk"><input type="checkbox" id="ecSep" ${x.sep?'checked':''}> Já separei o dinheiro desta compra</label>`:''}
     </div>
@@ -539,6 +596,38 @@ function janelaReembolsos(){
     if(e.target.closest('[data-r]')||e.target===w)fim();});
   document.addEventListener('keydown',tecla,true);
   montar(); document.body.appendChild(w); w.querySelector('.sj-x').focus();
+}
+/* janela "Adicionar lançamento" */
+function janelaNovo(){
+  const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
+  const y=ano, m=cur;
+  w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="nvT" novalidate>
+    <div class="sj-top"><div><h2 id="nvT">Adicionar lançamento</h2><div class="note">${MESL[m]} de ${y}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="ed-grid">
+      <label class="ed-full">Descrição<input class="field" id="nDesc" placeholder="Ex.: Mercado" required></label>
+      <label>Valor (R$)<input class="field" id="nVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+      <label>Data<input class="field" type="date" id="nData" value="${isoDe(y,m,diaPadrao())}" min="${limMes().min}" max="${limMes().max}"></label>
+      <div class="ed-lab">Tipo${tipoPick('nTipo','Despesa')}</div>
+      <div class="ed-lab">Categoria${catPick('nCat','Despesa','Alimentação')}</div>
+      <label class="ed-full ed-chk"><input type="checkbox" id="nPago" checked> <span id="nPagoT">Já pago</span></label>
+    </div>
+    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div>
+    <label class="note ed-mais"><input type="checkbox" id="nMais"> Continuar adicionando depois de salvar</label></form>`;
+  const q=i=>w.querySelector('#'+i);
+  const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
+  const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
+  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value);q('nPagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    const d=q('nDesc').value.trim(), v=parseBR(q('nVal').value), dt=q('nData').value;
+    if(!d){avisoCampo(q('nDesc'),MSG_FALTA.aDesc);return;}
+    if(!(v>0)){avisoCampo(q('nVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
+    yr(y).months[m].push({id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked});
+    yr(y).keep=true; touch(monthKey(y,m)); render();
+    if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
+    fim(); showBanner(`"${d}" adicionado em ${MESL[m]}.`);});
+  document.addEventListener('keydown',tecla);
+  document.body.appendChild(w); q('nDesc').focus();
 }
 function confirmar({titulo,texto,ok='Excluir',unico=false}){
   return new Promise(res=>{
@@ -642,16 +731,8 @@ function viewMes(){
   </div>
   <div class="grid2">
     <section class="card">
-      <h2>Lançamentos de ${MESL[cur]}</h2>
-      <form class="add" id="addForm">
-        <input id="aDesc" placeholder="Descrição (ex.: Mercado)" required>
-        <label class="adia"><span>Data</span><input type="date" id="aData" value="${isoDe(ano,cur,diaPadrao())}" min="${limMes().min}" max="${limMes().max}" aria-label="Data do lançamento" required></label>
-        <select id="aTipo">${tipoOpts('Despesa')}</select>
-        <select id="aCat">${catOpts('Despesa','Alimentação')}</select>
-        <input id="aVal" placeholder="Valor (R$)" inputmode="decimal" autocomplete="off" required>
-        <label class="note" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="aPago" checked> Pago</label>
-        <button class="btn" type="submit">Adicionar</button>
-      </form>
+      <div class="row"><h2>Lançamentos de ${MESL[cur]}</h2></div>
+      <button class="btn addlanc" type="button" data-act="novoLanc"><span aria-hidden="true">+</span> Adicionar lançamento</button>
       ${todos.length?barraFiltrosMes(todos,items.length):''}
       <div class="tbl" id="lanc"><table><thead><tr><th>Data</th><th>Descrição</th><th>Tipo · Categoria</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
       <tbody>${rows||(fAtivo&&todos.length?`<tr><td colspan="6" class="note" style="padding:16px 6px">Nenhum lançamento com esses filtros.</td></tr>`:S.cc[cur].compras.length?'':`<tr><td colspan="6" class="note" style="padding:16px 6px">Nenhum lançamento em ${MESL[cur]} ainda.${prevHas?' Use "Copiar fixos" ao lado para trazer as contas do mês anterior.':''}</td></tr>`)}</tbody></table></div>
@@ -826,7 +907,7 @@ function viewCartoes(){
           <label for="cfData">Data da compra<input class="field" type="date" id="cfData" value="${hojeISO()}" required></label>
           <label for="cfCartao">Cartão<select class="field" id="cfCartao">${cardOpts}</select></label>
           <label for="cfDesc" style="grid-column:1/3">Descrição<input class="field" id="cfDesc" placeholder="Ex.: Mercado, Posto, Farmácia" required></label>
-          <label for="cfCat">Categoria<select class="field" id="cfCat">${catOpts('Despesa','Alimentação')}</select></label>
+          <div class="form-lab">Categoria${catPick('cfCat','Despesa','Alimentação')}</div>
           <label for="cfValor">Valor total<input class="field" id="cfValor" inputmode="decimal" placeholder="0,00" required></label>
           <label for="cfParc">Parcelas<select class="field" id="cfParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
           <label for="cfQuem">De outra pessoa?<input class="field" id="cfQuem" placeholder="Nome, se for"></label>
@@ -1019,6 +1100,7 @@ V.addEventListener('click',e=>{
   const act=a.dataset.act;
   if(act==='abrirCard'){CARDFORM=true;render();const n=document.getElementById('kNome');n&&n.focus();return;}
   if(act==='fecharCard'){CARDFORM=false;render();return;}
+  if(act==='novoLanc'){janelaNovo();return;}
   if(act==='importar'){document.getElementById('fileIn').click();return;}
   if(act==='exportar'){exportar();return;}
   if(act==='zero'){yr(HOJE_ANO).keep=true;touch(cfgKey(HOJE_ANO));setAno(HOJE_ANO);return;}
