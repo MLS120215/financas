@@ -428,11 +428,82 @@ html.tema-fade *{transition:background-color .35s,color .35s,border-color .35s!i
   #lanc tr[data-i] select.cell{-webkit-appearance:none;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a968f' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 3px center/8px auto;padding:5px 14px 5px 4px;text-overflow:ellipsis}
   #lanc tr[data-i] .dt{font-size:12.5px;padding:5px 2px;gap:4px}
 }
+
+/* Topo fixo: cabeçalho, meses e abas ficam presos no alto ao rolar */
+.topo{position:sticky;top:0;z-index:40;display:flex;flex-direction:column;gap:16px;margin-top:calc(-20px - env(safe-area-inset-top));padding-top:calc(20px + env(safe-area-inset-top));background:var(--bg);border-image:linear-gradient(var(--bg) 0 0) fill 0//0 100vmax;transition:padding .25s,gap .25s}
+.topo::after{content:"";position:absolute;left:-100vmax;right:-100vmax;bottom:-12px;height:12px;background:linear-gradient(rgba(0,0,0,.10),transparent);opacity:0;transition:opacity .25s;pointer-events:none}
+.topo.preso::after{opacity:1}
+html,body{overflow-x:clip}
+.topo.preso{gap:10px;padding-top:calc(10px + env(safe-area-inset-top))}
+.topo.preso #hello{display:none}
+.topo.preso .brand img{width:34px;height:34px}
+.topo.preso h1{font-size:20px}
+.brand img,.topo h1{transition:width .25s,height .25s,font-size .25s}
+@media (max-width:640px){
+  .topo{gap:12px}
+  .topo.preso{gap:8px;padding-top:calc(8px + env(safe-area-inset-top))}
+  .topo.preso header{flex-wrap:nowrap;gap:8px}
+  .topo.preso .brand h1,.topo.preso .status{display:none}
+  .topo.preso .brand img{width:32px;height:32px}
+  .topo.preso .hright{flex-wrap:nowrap;gap:6px;margin-left:auto}
+}
+
+/* Desenho dos cartões */
+.carteira{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 8px;scroll-snap-type:x mandatory;scrollbar-width:thin}
+.ccard{flex:0 0 auto;width:250px;aspect-ratio:1.586;border:0;border-radius:16px;padding:16px 18px;color:#fff;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;font:inherit;scroll-snap-align:start;position:relative;overflow:hidden;
+  background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.22),transparent 55%),linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 6px 16px -6px rgba(0,0,0,.35);opacity:.72;transform:scale(.97);transition:transform .2s,opacity .2s,box-shadow .2s}
+.ccard::after{content:"";position:absolute;right:-40px;bottom:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.08)}
+.ccard:hover{opacity:.92}
+.ccard.on{opacity:1;transform:none;box-shadow:0 12px 26px -8px rgba(0,0,0,.45),0 0 0 3px var(--bg),0 0 0 5px var(--c1)}
+.ccard:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.cc-top,.cc-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative;z-index:1}
+.cc-nome{font:700 16px var(--display);letter-spacing:.2px;text-shadow:0 1px 2px rgba(0,0,0,.2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-chip{width:34px;height:26px;border-radius:6px;background:linear-gradient(135deg,#f3d98b,#c9a243);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);flex:0 0 auto}
+.cc-mid{display:flex;flex-direction:column;gap:2px;position:relative;z-index:1}
+.cc-lbl{font-size:12px;opacity:.85}
+.cc-val{font:600 24px var(--display);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.2)}
+.cc-bot{font-size:12px;opacity:.95}
+.cc-st{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.22)}
+.cc-st.ok{background:#e3f6ea;color:#11643a}.cc-st.wa{background:#fff1d6;color:#8a5a00}
+.ccfatura{scroll-margin-top:150px}
+.ccfiltro{margin:2px 0 -4px}
+.ccfiltro>*{margin:0}
+.ccdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c1);margin-right:8px;vertical-align:0}
+.corpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.corsw{position:relative;cursor:pointer}
+.corsw input{position:absolute;opacity:0;width:1px;height:1px}
+.corsw span{display:block;width:34px;height:24px;border-radius:6px;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);transition:transform .15s}
+.corsw input:checked+span{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);transform:scale(1.06)}
+.corsw input:focus-visible+span{outline:2px solid var(--accent);outline-offset:4px}
+@media (max-width:640px){.ccard{width:220px;padding:14px 16px}.cc-val{font-size:21px}}
+@media (prefers-reduced-motion:reduce){.ccard{transition:none}}
+
+/* Tela inicial e tela de cada cartão */
+.carteira.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;overflow:visible;padding:4px 0}
+.carteira.grade .ccard{width:auto;opacity:1;transform:none}
+.carteira.grade .ccard:hover{transform:translateY(-3px);box-shadow:0 14px 28px -10px rgba(0,0,0,.45)}
+.ccard.novo{background:none;border:2px dashed var(--line);color:var(--muted);box-shadow:none;align-items:center;justify-content:center;gap:6px;font-weight:600}
+.ccard.novo::after{display:none}
+.ccard.novo:hover{border-color:var(--accent);color:var(--accent);transform:none;box-shadow:none}
+.cc-mais{font-size:30px;line-height:1;font-weight:400}
+.ccard.grande{width:100%;max-width:340px;margin:0 auto 8px;opacity:1;transform:none;cursor:default;box-shadow:0 12px 26px -10px rgba(0,0,0,.45)}
+.ccard.grande .cc-val{font-size:28px}
+.ccbarra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.voltar{display:inline-flex;align-items:center;gap:8px}
+.ccpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ccopt{cursor:pointer;position:relative}
+.ccopt input{position:absolute;opacity:0;width:1px;height:1px}
+.ccopt span{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.ccopt i{width:22px;height:15px;border-radius:4px;background:linear-gradient(135deg,var(--c1),var(--c2))}
+.ccopt input:checked+span{border-color:var(--c1);box-shadow:0 0 0 2px var(--c1)}
+.ccopt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){.carteira.grade .ccard.novo{aspect-ratio:auto;height:84px;flex-direction:row}.carteira.grade{grid-template-columns:1fr;justify-items:center}.carteira.grade .ccard{width:100%;max-width:340px}.ccbarra .btn{flex:1 1 auto;justify-content:center}}
 </style>
 </head>
 <body>
 <div id="login" class="hidden"></div>
 <div class="wrap hidden">
+  <div class="topo" id="topo">
   <header>
     <div class="brand">
       <img src="icons/icon-192.png" alt="">
@@ -458,10 +529,11 @@ html.tema-fade *{transition:background-color .35s,color .35s,border-color .35s!i
     <button data-tab="pat"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/></svg>Patrimônio</button>
     <button data-tab="ajustes"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
   </nav>
+  </div>
   <main id="view"></main>
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

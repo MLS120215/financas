@@ -386,7 +386,6 @@ function render(){
   renderHeader();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   moverIndicador();
-  document.getElementById('months').classList.toggle('hidden',tab!=='mes'&&tab!=='cartoes');
   document.getElementById('years').classList.toggle('hidden',tab==='ajustes');
   Object.values(charts).forEach(c=>c.destroy()); charts={};
   const v=document.getElementById('view');
@@ -461,6 +460,11 @@ document.addEventListener('keydown',e=>{
 },true);
 function tipoOpts(sel){return TIPOS.map(t=>`<option ${t===sel?'selected':''}>${t}</option>`).join('');}
 /* ---------- filtros e datas dos lançamentos ---------- */
+const CORES_CARTAO=[['roxo','Roxo','#7c3aed','#4c1d95'],['grafite','Grafite','#4b5563','#111827'],['azul','Azul','#2563eb','#1e3a8a'],['verde','Verde','#059669','#064e3b'],['petroleo','Azul-petróleo','#0e7490','#083344'],['laranja','Laranja','#f97316','#9a3412'],['vermelho','Vermelho','#dc2626','#7f1d1d'],['rosa','Rosa','#db2777','#831843'],['dourado','Dourado','#c99a2e','#6b4f12'],['prata','Prata','#a1a8b3','#4b5563'],['vinho','Vinho','#9f1239','#4c0519'],['oliva','Oliva','#65a30d','#365314']];
+function corCartao(k){const i=CARTOES.indexOf(k);return CORES_CARTAO.find(c=>c[0]===k.cor)||CORES_CARTAO[(i<0?0:i)%CORES_CARTAO.length];}
+function corPick(nome,sel){return `<div class="corpick" role="radiogroup" aria-label="Cor do cartão">${CORES_CARTAO.map(([id,nm,c1,c2])=>`<label class="corsw" title="${nm}" style="--c1:${c1};--c2:${c2}"><input type="radio" name="${nome}" value="${id}" ${id===sel?'checked':''} aria-label="${nm}"><span></span></label>`).join('')}</div>`;}
+function corEscolhida(raiz,nome){const r=raiz.querySelector(`input[name="${nome}"]:checked`);return r?r.value:null;}
+let CCSEL='';            // cartão aberto na aba Cartões ('' = tela com os desenhos)
 let CARDFORM=false;   // formulário de novo cartão aberto?
 let F={tipo:'',cat:'',valor:'',sit:''};            // aba Mês
 let FC={cartao:'',cat:'',valor:'',sit:''};         // compras no cartão
@@ -570,19 +574,20 @@ function janelaEditarCompra(id){
 }
 /* janela para editar um cartão: nome, fechamento, vencimento, limite e dinheiro separado */
 function janelaEditarCartao(id){
-  const k=CARTOES.find(z=>z.id===id); if(!k) return;
+  const novo=!id, k=novo?{nome:'',fecha:'',vence:'',limite:null,cor:CORES_CARTAO[CARTOES.length%CORES_CARTAO.length][0]}:CARTOES.find(z=>z.id===id); if(!k) return;
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="ekT" novalidate>
-    <div class="sj-top"><div><h2 id="ekT">Editar cartão</h2><div class="note">${esc(k.nome)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="sj-top"><div><h2 id="ekT">${novo?'Novo cartão':'Editar cartão'}</h2><div class="note">${novo?'Você vai precisar do dia em que a fatura fecha e do dia em que ela vence':esc(k.nome)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
     <div class="ed-grid">
-      <label class="ed-full">Nome<input class="field" id="ekNome" value="${esc(k.nome)}" required></label>
+      <label class="ed-full">Nome<input class="field" id="ekNome" value="${esc(k.nome)}" placeholder="Ex.: Nubank" required></label>
       <label>Fecha dia<input class="field" id="ekFecha" type="number" inputmode="numeric" min="1" max="31" value="${k.fecha}" required></label>
       <label>Vence dia<input class="field" id="ekVence" type="number" inputmode="numeric" min="1" max="31" value="${k.vence}" required></label>
       <label class="ed-full">Limite do cartão (R$)<input class="field" id="ekLim" inputmode="decimal" autocomplete="off" value="${hide()||!k.limite?'':fmtMoeda(k.limite)}" placeholder="Opcional (ex.: 5.000,00)"></label>
+      <div class="ed-full form-lab">Cor do cartão${corPick('ekCor',corCartao(k)[0])}</div>
       <label class="sepbox ed-full" for="ekSep"><input type="checkbox" id="ekSep" ${k.separa?'checked':''}><span><b>Separo o dinheiro na hora da compra</b><span class="note">Para cartões com cashback, pontos ou milhas. Liga a caixinha "Já separei o dinheiro desta compra" nas compras à vista deste cartão.</span></span></label>
     </div>
-    <div class="note">Mudar o fechamento ou o vencimento vale para as próximas compras. As que já foram lançadas continuam nas faturas onde estão.</div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
+    ${novo?'':'<div class="note">Mudar o fechamento ou o vencimento vale para as próximas compras. As que já foram lançadas continuam nas faturas onde estão.</div>'}
+    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">${novo?'Salvar cartão':'Salvar'}</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
@@ -594,9 +599,11 @@ function janelaEditarCartao(id){
     if(!(fe>=1&&fe<=31&&Number.isInteger(fe))){avisoCampo(q('ekFecha'),'Escolha um dia de 1 a 31.');return;}
     if(!(ve>=1&&ve<=31&&Number.isInteger(ve))){avisoCampo(q('ekVence'),'Escolha um dia de 1 a 31.');return;}
     k.nome=nome; k.fecha=fe; k.vence=ve;
+    if(novo){k.id=uid();CARTOES.push(k);}
     if(!(hide()&&!lt)) k.limite=lt?parseBR(lt)||null:null;
     if(q('ekSep').checked) k.separa=true; else delete k.separa;
-    touch('cartoes'); fim(); render();});
+    const nc=corEscolhida(w,'ekCor'); if(nc) k.cor=nc;
+    touch('cartoes'); fim(); render(); if(novo) showBanner(`Cartão "${nome}" cadastrado.`);});
   document.addEventListener('keydown',tecla,true);
   document.body.appendChild(w); q('ekNome').focus();
 }
@@ -655,6 +662,50 @@ function janelaNovo(){
     fim(); showBanner(`"${d}" adicionado em ${MESL[m]}.`);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); q('nDesc').focus();
+}
+function janelaNovaCompra(cardId){
+  if(!CARTOES.length) return;
+  const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
+  let sel=cardId||CCSEL||CARTOES[0].id;
+  w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="ncT" novalidate>
+    <div class="sj-top"><div><h2 id="ncT">Adicionar compra no cartão</h2><div class="note">A fatura certa é escolhida pela data</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="ed-grid">
+      <div class="ed-full ed-lab">Cartão<div class="ccpick" role="radiogroup" aria-label="Cartão">${CARTOES.map(k=>{const [,,c1,c2]=corCartao(k);return `<label class="ccopt" style="--c1:${c1};--c2:${c2}"><input type="radio" name="ncCartao" value="${esc(k.id)}" ${k.id===sel?'checked':''}><span><i aria-hidden="true"></i>${esc(k.nome)}</span></label>`;}).join('')}</div></div>
+      <label class="ed-full">Descrição<input class="field" id="ncDesc" placeholder="Ex.: Mercado, Posto, Farmácia" required></label>
+      <label>Valor total (R$)<input class="field" id="ncVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+      <label>Data da compra<input class="field" type="date" id="ncData" value="${hojeISO()}" required></label>
+      <div class="ed-lab">Categoria${catPick('ncCat','Despesa','Alimentação')}</div>
+      <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
+      <label class="ed-full">De outra pessoa? <span class="note">(opcional)</span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      <label class="sepbox ed-full" for="ncSep" id="ncSepBox" hidden><input type="checkbox" id="ncSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
+      <div class="note ed-full" id="ncPrev"></div>
+    </div>
+    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar compra</button></div>
+    <label class="note ed-mais"><input type="checkbox" id="ncMais"> Continuar adicionando depois de salvar</label></form>`;
+  const q=i=>w.querySelector('#'+i);
+  const cartaoSel=()=>CARTOES.find(k=>k.id===(corEscolhida(w,'ncCartao')||sel));
+  const prev=()=>{const card=cartaoSel(), data=q('ncData').value, v=parseBR(q('ncVal').value), n=+q('ncParc').value||1, quem=q('ncQuem').value.trim();
+    const ok=!!(card&&card.separa&&n===1); q('ncSepBox').hidden=!ok; if(!ok) q('ncSep').checked=false;
+    if(!card||!/^\d{4}-\d\d-\d\d$/.test(data)){q('ncPrev').textContent='';return;}
+    const f=faturaDe(card,data);
+    q('ncPrev').textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} do ${card.nome} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · vira reembolso a receber de ${quem}`:'')+(q('ncSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'');};
+  const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
+  const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
+  w.addEventListener('input',prev); w.addEventListener('change',prev);
+  w.addEventListener('focusout',e=>{if(e.target.id==='ncVal'&&e.target.value){const n=parseBR(e.target.value);e.target.value=n?fmtMoeda(n):'';}});
+  w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    const card=cartaoSel(), desc=q('ncDesc').value.trim(), valor=parseBR(q('ncVal').value), data=q('ncData').value, quem=q('ncQuem').value.trim();
+    if(!desc){avisoCampo(q('ncDesc'),MSG_FALTA.cfDesc);return;}
+    if(!(valor>0)){avisoCampo(q('ncVal'),'Digite um valor maior que zero, só com números (ex.: 297,00).');return;}
+    if(!data){avisoCampo(q('ncData'),'Escolha a data da compra.');return;}
+    const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked});
+    render();
+    const onde=f?` na fatura de ${MESL[f.m]}/${f.y} do ${card.nome}`:'';
+    if(q('ncMais').checked){q('ncDesc').value='';q('ncVal').value='';q('ncQuem').value='';q('ncParc').value='1';prev();q('ncDesc').focus();showBanner(`"${desc}" lançada${onde}. Pode lançar a próxima.`);return;}
+    fim(); showBanner(`"${desc}" lançada${onde}.`);});
+  document.addEventListener('keydown',tecla);
+  document.body.appendChild(w); prev(); q('ncDesc').focus();
 }
 function confirmar({titulo,texto,ok='Excluir',unico=false}){
   return new Promise(res=>{
@@ -715,18 +766,19 @@ function barraFiltrosMes(todos,nVis){
     {k:'valor',t:'Valor',todos:'Qualquer valor',opts:FAIXAS.slice(1).map(([f,l])=>[f,l,cV.get(f)])},
     {k:'sit',t:'Situação',todos:'Todas as situações',opts:[['pago','Pago / recebido',cS.get('pago')],['pend','A pagar / receber',cS.get('pend')]]}],F,nVis,todos.length,'lançamentos');
 }
-function barraFiltrosCC(compras){
+function barraFiltrosCC(compras,inline){
+  FC.cartao='';
   const cK=contar(compras,x=>x.cartao), cC=contar(compras,x=>x.cat);
   const cV=new Map(FAIXAS.slice(1).map(([f])=>[f,compras.filter(x=>naFaixa(x.valor,f)).length]));
   const cS=new Map(['avista','parcelada','terceiro','separada'].map(k=>[k,compras.filter(x=>compraSitOk(k,x)).length]));
   const cats=[...new Set(compras.map(x=>x.cat).filter(Boolean).concat(FC.cat?[FC.cat]:[]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const grupos=[];
-  if(CARTOES.length>1) grupos.push({k:'cartao',t:'Cartão',todos:'Todos os cartões',opts:CARTOES.map(k=>[k.id,k.nome,cK.get(k.id)])});
   grupos.push({k:'cat',t:'Categoria',todos:'Todas as categorias',opts:cats.map(c=>[c,c,cC.get(c)])},
     {k:'valor',t:'Valor',todos:'Qualquer valor',opts:FAIXAS.slice(1).map(([f,l])=>[f,l,cV.get(f)])},
     {k:'sit',t:'Situação',todos:'Todas as compras',opts:[['avista','À vista',cS.get('avista')],['parcelada','Parceladas',cS.get('parcelada')],['terceiro','De outra pessoa',cS.get('terceiro')]].concat(CARTOES.some(k=>k.separa)?[['separada','Com dinheiro separado',cS.get('separada')]]:[])});
-  const nVis=compras.filter(x=>(!FC.cartao||x.cartao===FC.cartao)&&(!FC.cat||x.cat===FC.cat)&&naFaixa(x.valor,FC.valor)&&compraSitOk(FC.sit,x)).length;
-  return `<section class="card fcard">${barraCaminho('cc',grupos,FC,nVis,compras.length,'compras')}</section>`;
+  const nVis=compras.filter(x=>(!FC.cat||x.cat===FC.cat)&&naFaixa(x.valor,FC.valor)&&compraSitOk(FC.sit,x)).length;
+  const h=barraCaminho('cc',grupos,FC,nVis,compras.length,'compras');
+  return inline?`<div class="ccfiltro">${h}</div>`:`<section class="card fcard">${h}</section>`;
 }
 
 function prevMonth(){return cur>0?S.months[cur-1]:(Y[ano-1]?Y[ano-1].months[11]:[]);}
@@ -893,8 +945,16 @@ function viewCartoes(){
   const prox=[...Array(6).keys()].map(i=>{const t=norm(ano,cur+1+i),Yy=Y[t.y];const vals=CARTOES.map(k=>Yy?Yy.cc[t.m].compras.filter(x=>x.cartao===k.id).reduce((a,x)=>a+(Number(x.valor)||0),0):0);return {t,vals,total:vals.reduce((a,b)=>a+b,0)};});
   const cardOpts=CARTOES.map(k=>`<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join('');
   const fcAtivo=filtrosAtivos(FC);
+  if(CCSEL&&!CARTOES.some(k=>k.id===CCSEL)) CCSEL='';
+  const desenho=(k,fixo)=>{const f=fs.find(z=>z.id===k.id)||{total:0,n:0,pago:false};const [,,c1,c2]=corCartao(k);const on=fixo||k.id===CCSEL;
+    const st=!f.n?'<span class="cc-st">Sem compras</span>':f.pago?'<span class="cc-st ok">Pago</span>':'<span class="cc-st wa">A pagar</span>';
+    const tag=fixo?'div':'button';
+    return `<${tag} ${fixo?'':`type="button" data-ccsel="${esc(k.id)}" aria-label="Abrir o cartão ${esc(k.nome)}"`} class="ccard${fixo?' grande':''}" style="--c1:${c1};--c2:${c2}">
+      <span class="cc-top"><span class="cc-nome">${esc(k.nome)}</span><span class="cc-chip" aria-hidden="true"></span></span>
+      <span class="cc-mid"><span class="cc-lbl">Fatura de ${MESL[cur]}</span><span class="cc-val">${brl(f.total)}</span></span>
+      <span class="cc-bot"><span>Vence ${String(k.vence).padStart(2,'0')}/${pad(cur)}</span>${st}</span></${tag}>`;};
   const blocoCartao=k=>{
-    if(FC.cartao&&FC.cartao!==k.id) return '';
+    if(k.id!==CCSEL) return '';
     const lista0=c.compras.map((x,i)=>({...x,_i:i})).filter(x=>x.cartao===k.id).sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b._i-a._i));
     const lista=lista0.filter(x=>(!FC.cat||x.cat===FC.cat)&&naFaixa(x.valor,FC.valor)&&compraSitOk(FC.sit,x));
     const f=fs.find(z=>z.id===k.id)||{total:0,n:0,pago:false};
@@ -905,57 +965,52 @@ function viewCartoes(){
       <td class="c-cat"><span class="c-cn">${esc(x.cat)}</span></td>
       <td class="num c-val">${brl(x.valor).replace('R$ ','')}</td>
       <td><div class="acoes"><button class="del edt" data-act="editcc" title="Editar compra" aria-label="Editar compra ${esc(x.desc)}">${ICO_LAPIS}</button><button class="del" data-act="delcc" title="${x.total>1?'Excluir a compra e todas as parcelas':'Excluir compra'}" aria-label="Excluir compra ${esc(x.desc)}">${ICO_LIXO}</button></div></td></tr>`).join('');
-    return `<section class="card"><div class="row"><div><h2>${esc(k.nome)} · fatura de ${MESL[cur]}</h2><div class="note">Vence em ${venc} · fecha todo dia ${k.fecha}</div></div>
+    return `<section class="card ccfatura" style="--c1:${corCartao(k)[2]}"><div class="row"><div><h2><span class="ccdot" aria-hidden="true"></span>${esc(k.nome)} · fatura de ${MESL[cur]}</h2><div class="note">Vence em ${venc} · fecha todo dia ${k.fecha}</div></div>
       <div class="row" style="gap:10px"><span style="font-family:var(--display);font-size:22px">${brl(f.total)}</span>${f.n?`<button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(k.id)}">${f.pago?'Pago':'A pagar'}</button>`:''}</div></div>
-      ${barraLimite(k)}
       ${k.separa&&f.n?`<div class="reserva"><div class="limtop"><span class="note">${ICO_COFRE} Reserva para esta fatura</span><span><b>${brl(f.sep)}</b> <span class="note">de ${brl(f.total)}</span></span></div>
         <div class="limbar"><div class="fill ok" style="width:${f.total?Math.min(100,f.sep/f.total*100):0}%"></div></div>
         <div class="note">${f.total-f.sep>0.004?`Faltam ${brl(f.total-f.sep)} sem separar · essa parte é despesa de ${MESL[cur]}`:'Fatura toda coberta pelo dinheiro separado'}</div></div>`:''}
+      ${lista0.length?barraFiltrosCC(lista0,true):''}
       ${fcAtivo&&lista0.length?`<div class="note">${lista.length?`Mostrando ${lista.length} de ${lista0.length} ${lista0.length===1?'compra':'compras'} desta fatura.`:'Nenhuma compra desta fatura com esses filtros.'}</div>`:''}
       ${lista.length?`<div class="tbl" id="lanc-cc-${esc(k.id)}"><table><thead><tr><th>Compra</th><th>Categoria</th><th class="num">Valor</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:lista0.length?'':`<div class="note">Nenhuma compra nesta fatura.</div>`}
       <div class="metaIn"><label for="banco-${esc(k.id)}">Valor que o banco cobrou</label><input id="banco-${esc(k.id)}" data-banco="${esc(k.id)}" inputmode="decimal" placeholder="opcional" value="${fmtIn(banco)}" ${hide()?'readonly':''}>
         ${dif===null?'<span class="note">Digite para conferir com o que foi lançado.</span>':dif===0?'<span class="pill ok">Confere com o banco</span>':dif>0?`<span class="pill part">Faltam ${brl(dif)} em compras</span><button class="btn ghost" data-act="difcc" data-card="${esc(k.id)}" data-dif="${dif}">Lançar diferença como Outros</button>`:`<span class="pill no">Lançado ${brl(-dif)} a mais que o banco</span>`}</div>
     </section>`;
   };
-  return `<div style="display:flex;flex-direction:column;gap:16px">
-  <div class="kpis k3">
+  const ADD_SVG='<span aria-hidden="true">+</span>';
+  const KPIS=`<div class="kpis k3">
     <div class="kpi hl"><span class="l">Faturas de ${MESL[cur]}</span><span class="v">${brl(tot)}</span><span class="s">${fs.length} ${fs.length===1?'cartão':'cartões'} com compras</span></div>
     <div class="kpi"><span class="l">Ainda a pagar</span><span class="v ${apagar?'':'pos'}">${brl(apagar)}</span><span class="s">faturas não marcadas como pagas</span></div>
     <div class="kpi"><span class="l">Parcelas futuras</span><span class="v">${brl(futuro)}</span><span class="s">já comprometido nos próximos meses</span></div>
-  </div>
+  </div>`;
+  if(!CCSEL){
+    return `<div style="display:flex;flex-direction:column;gap:16px">
+    ${CARTOES.length?KPIS:''}
+    <section class="card">
+      <div class="row"><div><h2>Seus cartões</h2>${CARTOES.length?'':'<div class="note">Cadastre seu primeiro cartão para começar.</div>'}</div></div>
+      ${CARTOES.length?`<button class="btn addlanc" type="button" data-act="novaCompra">${ADD_SVG} Adicionar compra no cartão</button>`:''}
+      <div class="carteira grade" role="group" aria-label="Seus cartões">${CARTOES.map(k=>desenho(k)).join('')}
+        <button type="button" class="ccard novo" data-act="novoCartao" aria-label="Adicionar cartão"><span class="cc-mais" aria-hidden="true">+</span><span>Adicionar cartão</span></button></div>
+      ${CARTOES.length?'<div class="note">Toque num cartão para ver a fatura, as compras e os detalhes dele.</div>':''}
+    </section></div>`;
+  }
+  const k=CARTOES.find(z=>z.id===CCSEL), comprasK=c.compras.filter(x=>x.cartao===k.id);
+  const proxK=prox.map(p=>({t:p.t,v:p.vals[CARTOES.indexOf(k)]}));
+  return `<div style="display:flex;flex-direction:column;gap:16px" class="cctela">
+  <div class="ccbarra"><button class="btn ghost voltar" type="button" data-act="ccVoltar"><span aria-hidden="true">←</span> Todos os cartões</button>
+    <button class="btn addlanc" type="button" data-act="novaCompra" data-card="${esc(k.id)}">${ADD_SVG} Adicionar compra</button></div>
   <div class="grid2">
     <div style="display:flex;flex-direction:column;gap:16px">
-      ${CARTOES.length&&c.compras.length?barraFiltrosCC(c.compras):''}
-      ${CARTOES.length?CARTOES.map(blocoCartao).join(''):`<section class="card"><h2>Comece cadastrando um cartão</h2><div class="note">Use o card "Seus cartões" ao lado. Você vai precisar do dia em que a fatura fecha e do dia em que ela vence.</div></section>`}
+      ${blocoCartao(k)}
     </div>
     <aside style="display:flex;flex-direction:column;gap:16px">
-      ${CARTOES.length?`<section class="card"><h2>Nova compra no cartão</h2>
-        <form id="ccForm" class="form" style="grid-template-columns:1fr 1fr">
-          <label for="cfData">Data da compra<input class="field" type="date" id="cfData" value="${hojeISO()}" required></label>
-          <label for="cfCartao">Cartão<select class="field" id="cfCartao">${cardOpts}</select></label>
-          <label for="cfDesc" style="grid-column:1/3">Descrição<input class="field" id="cfDesc" placeholder="Ex.: Mercado, Posto, Farmácia" required></label>
-          <div class="form-lab">Categoria${catPick('cfCat','Despesa','Alimentação')}</div>
-          <label for="cfValor">Valor total<input class="field" id="cfValor" inputmode="decimal" placeholder="0,00" required></label>
-          <label for="cfParc">Parcelas<select class="field" id="cfParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
-          <label for="cfQuem">De outra pessoa?<input class="field" id="cfQuem" placeholder="Nome, se for"></label>
-          <label class="sepbox" id="cfSepBox" for="cfSep" style="grid-column:1/3" hidden><input type="checkbox" id="cfSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">Marque se você já tirou esse valor da conta para pagar a fatura. A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
-          <div class="note" id="cfPrev" style="grid-column:1/3"></div>
-          <button class="btn" type="submit" style="grid-column:1/3">Adicionar compra</button>
-        </form></section>`:''}
-      ${CARTOES.length?`<section class="card"><h2>Próximas faturas</h2><div class="tbl"><table><thead><tr><th>Mês</th>${CARTOES.map(k=>`<th class="num">${esc(k.nome)}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${prox.map(p=>`<tr><td class="mo">${MES[p.t.m]}/${String(p.t.y).slice(2)}</td>${p.vals.map(v=>`<td class="num">${v?brl0(v):'–'}</td>`).join('')}<td class="num"><b>${p.total?brl0(p.total):'–'}</b></td></tr>`).join('')}</tbody></table></div><div class="note">Só parcelas já lançadas. Compras novas entram conforme você lança.</div></section>`:''}
-      <section class="card"><h2>Seus cartões</h2>
-        ${CARTOES.map(k=>`<div class="cardbox"><div class="ccrow cardrow" style="border:0"><div><b>${esc(k.nome)}</b><div class="note">Fecha dia ${k.fecha} · vence dia ${k.vence} · ${k.limite?'limite '+brl(k.limite):'sem limite cadastrado'}</div>${k.separa?`<div class="note sepnote">${ICO_COFRE} Separo o dinheiro na hora da compra</div>`:''}</div><div class="acoes"><button class="del edt" data-editcard="${esc(k.id)}" title="Editar cartão" aria-label="Editar ${esc(k.nome)}">${ICO_LAPIS}</button><button class="del" data-delcard="${esc(k.id)}" title="Excluir cartão" aria-label="Excluir ${esc(k.nome)}">${ICO_LIXO}</button></div></div>${k.limite?barraLimite(k):''}</div>`).join('')}
-        ${!CARDFORM&&CARTOES.length?`<button class="btn ghost addcard" type="button" data-act="abrirCard">+ Adicionar cartão</button>`:`<form id="cardForm" class="form" style="grid-template-columns:2fr 1fr 1fr">
-          <div class="note" style="grid-column:1/4;font-weight:600;color:var(--ink)">Novo cartão</div>
-          <label for="kNome">Nome<input class="field" id="kNome" placeholder="Ex.: Nubank" required></label>
-          <label for="kFecha">Fecha dia<input class="field" id="kFecha" type="number" min="1" max="31" placeholder="3" required></label>
-          <label for="kVence">Vence dia<input class="field" id="kVence" type="number" min="1" max="31" placeholder="10" required></label>
-          <label for="kLimite" style="grid-column:1/4">Limite do cartão (opcional)<input class="field" id="kLimite" inputmode="decimal" placeholder="Ex.: 5.000,00"></label>
-          <label class="sepbox" for="kSep" style="grid-column:1/4"><input type="checkbox" id="kSep"><span><b>Separo o dinheiro na hora da compra</b><span class="note">Para cartões com cashback, pontos ou milhas: você paga no crédito, separa o valor na hora e usa essa reserva para pagar a fatura.</span></span></label>
-          <div class="modal-bt${CARTOES.length?'':' um'}" style="grid-column:1/4;margin-top:0">${CARTOES.length?'<button class="btn ghost" type="button" data-act="fecharCard">Cancelar</button>':''}<button class="btn" type="submit">Salvar cartão</button></div>
-        </form>`}
-        <div class="note" id="cardMsg"></div>
+      <section class="card ccinfo">${desenho(k,true)}
+        <div class="ccrow cardrow" style="border:0;padding-bottom:0"><div><b>${esc(k.nome)}</b><div class="note">Fecha dia ${k.fecha} · vence dia ${k.vence}</div>${k.separa?`<div class="note sepnote">${ICO_COFRE} Separo o dinheiro na hora da compra</div>`:''}</div>
+          <div class="acoes"><button class="del edt" data-editcard="${esc(k.id)}" title="Editar cartão" aria-label="Editar cartão ${esc(k.nome)}">${ICO_LAPIS}</button><button class="del" data-delcard="${esc(k.id)}" title="Excluir cartão" aria-label="Excluir cartão ${esc(k.nome)}">${ICO_LIXO}</button></div></div>
+        ${barraLimite(k)}
       </section>
+      <section class="card"><h2>Próximas faturas</h2><div class="tbl"><table><thead><tr><th>Mês</th><th class="num">${esc(k.nome)}</th></tr></thead><tbody>${proxK.map(p=>`<tr><td class="mo">${MES[p.t.m]}/${String(p.t.y).slice(2)}</td><td class="num">${p.v?brl(p.v):'–'}</td></tr>`).join('')}</tbody></table></div>
+        <div class="note">Só parcelas já lançadas. Compras novas entram conforme você lança.</div></section>
     </aside>
   </div></div>`;
 }
@@ -1056,8 +1111,12 @@ function viewAjustes(){
 /* ============================================================
    Eventos
    ============================================================ */
-document.getElementById('months').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b){cur=+b.dataset.m;render();}});
-document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){tab=b.dataset.tab;render();}});
+function voltarAoTopo(){if(window.scrollY>0)window.scrollTo({top:0,behavior:'smooth'});}
+document.getElementById('months').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b){cur=+b.dataset.m;if(tab!=='mes'&&tab!=='cartoes')tab='mes';render();voltarAoTopo();}});
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){if(b.dataset.tab==='cartoes')CCSEL='';tab=b.dataset.tab;render();voltarAoTopo();}});
+(function(){const topo=document.getElementById('topo');if(!topo)return;let on=false;
+  const ver=()=>{const y=window.scrollY,p=on?y>4:y>60;if(p!==on){on=p;topo.classList.toggle('preso',p);}};
+  window.addEventListener('scroll',ver,{passive:true});ver();})();
 document.getElementById('years').addEventListener('click',e=>{
   const b=e.target.closest('button[data-y]'); if(b){setAno(+b.dataset.y);return;}
   const n=e.target.closest('button[data-novo]'); if(n){const y=+n.dataset.novo;yr(y).keep=true;touch(cfgKey(y));setAno(y);}
@@ -1119,6 +1178,7 @@ V.addEventListener('click',e=>{
     const ex=Object.assign({},s.catsExtra), oc=Object.assign({},s.catsOcultas);
     if((ex[tp]||[]).includes(c)) ex[tp]=ex[tp].filter(x=>x!==c); else oc[tp]=[...(oc[tp]||[]),c];
     setSetting({catsExtra:ex,catsOcultas:oc}); render(); return;}
+  const cs=e.target.closest('[data-ccsel]'); if(cs){CCSEL=cs.dataset.ccsel;FC.cat='';FC.valor='';FC.sit='';render();voltarAoTopo();return;}
   const ek=e.target.closest('[data-editcard]'); if(ek){janelaEditarCartao(ek.dataset.editcard);return;}
   const dk=e.target.closest('[data-delcard]'); if(dk){const id=dk.dataset.delcard,k=CARTOES.find(z=>z.id===id);if(!k)return;let n=0;cadaCompra(x=>{if(x.cartao===id)n++;});
     if(n){confirmar({titulo:'Não dá para excluir este cartão',texto:`O <b>${esc(k.nome)}</b> tem <b>${n} ${n===1?'compra lançada':'compras lançadas'}</b>. Exclua as compras primeiro e depois o cartão. Assim nenhuma fatura fica sem cartão.`,ok:'Entendi',unico:true});return;}
@@ -1129,6 +1189,9 @@ V.addEventListener('click',e=>{
   if(act==='abrirCard'){CARDFORM=true;render();const n=document.getElementById('kNome');n&&n.focus();return;}
   if(act==='fecharCard'){CARDFORM=false;render();return;}
   if(act==='novoLanc'){janelaNovo();return;}
+  if(act==='novaCompra'){janelaNovaCompra(a.dataset.card);return;}
+  if(act==='novoCartao'){janelaEditarCartao(null);return;}
+  if(act==='ccVoltar'){CCSEL='';render();voltarAoTopo();return;}
   if(act==='importar'){document.getElementById('fileIn').click();return;}
   if(act==='exportar'){exportar();return;}
   if(act==='zero'){yr(HOJE_ANO).keep=true;touch(cfgKey(HOJE_ANO));setAno(HOJE_ANO);return;}
@@ -1239,7 +1302,8 @@ V.addEventListener('submit',e=>{
     if(!nome||!fecha||!vence) return;
     if(CARTOES.some(k=>k.nome.toLowerCase()===nome.toLowerCase())){document.getElementById('cardMsg').textContent='Já existe um cartão com esse nome.';return;}
     const limite=parseBR(document.getElementById('kLimite').value)||null;
-    CARTOES.push({id:uid(),nome,fecha,vence,limite,...(document.getElementById('kSep').checked?{separa:true}:{})}); touch('cartoes'); CARDFORM=false; document.activeElement&&document.activeElement.blur(); render(); return;
+    const novoId=uid(); CCSEL=novoId;
+    CARTOES.push({id:novoId,nome,fecha,vence,limite,cor:corEscolhida(fm,'kCor')||'roxo',...(document.getElementById('kSep').checked?{separa:true}:{})}); touch('cartoes'); CARDFORM=false; document.activeElement&&document.activeElement.blur(); render(); return;
   }
   if(fm.id==='bankForm'){const n=document.getElementById('bankName').value.trim(); if(!n||S.config.bancos.includes(n)) return;
     S.config.bancos.push(n); S.config.patrimonio[n]=Array(12).fill(null); touch(cfgKey(ano)); document.activeElement.blur(); render(); return;}
