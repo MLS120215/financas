@@ -142,7 +142,8 @@ function trocarTema(btn){
 
 /* ---------- status / avisos ---------- */
 function setStatus(c,t){document.getElementById('dot').className='dot '+c;document.getElementById('statusTxt').textContent=t;}
-function showBanner(t,err){const b=document.getElementById('banner');b.textContent=t;b.className='banner'+(err?' err':'');}
+let BANNER_T=0;
+function showBanner(t,err){const b=document.getElementById('banner');b.textContent=t;b.className='banner'+(err?' err':'');clearTimeout(BANNER_T);if(!err)BANNER_T=setTimeout(()=>{if(b.textContent===t)b.className='banner hidden';},6000);}
 function hideBanner(){document.getElementById('banner').className='banner hidden';}
 
 /* ============================================================
@@ -516,6 +517,7 @@ function janelaEditar(i){
       <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat)}</div>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${ENTRADA.has(it.tipo)?'Já recebido':'Já pago'}</span></label>
+      <label class="ed-full ed-chk"><input type="checkbox" id="eFixo" ${ehFixo(it)?'checked':''}> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
     </div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
@@ -530,7 +532,7 @@ function janelaEditar(i){
     if(!d){avisoCampo(q('eDesc'),'Escreva uma descrição (ex.: Mercado).');return;}
     if(!(v>0)){avisoCampo(q('eVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
     if(dt&&!/^\d{4}-\d\d-\d\d$/.test(dt)){avisoCampo(q('eData'),'Escolha uma data válida no calendário.');return;}
-    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; if(dt) it.data=dt; else delete it.data;
+    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; if(dt) it.data=dt; else delete it.data;
     if(dt&&dt.slice(0,7)!==`${y}-${pad(m)}`){   // mudou de mês: o lançamento vai para a lista do outro mês
       const ny=+dt.slice(0,4), nm=+dt.slice(5,7)-1, arr=yr(y).months[m], idx=arr.indexOf(it);
       if(idx>=0) arr.splice(idx,1);
@@ -554,6 +556,7 @@ function janelaEditarCompra(id){
       <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat)}</div>
       <label>Valor${parc?' da parcela':''} (R$)<input class="field" id="ecVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(x.valor)}" placeholder="0,00" required></label>
       <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ecQuem" value="${esc(x.terceiro?(x.quem||''):'')}" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      ${parc?'':`<label class="ed-full ed-chk"><input type="checkbox" id="ecAssin" ${x.assin?'checked':''}> <span>Assinatura (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>`}
       ${podeSep?`<label class="ed-full ed-chk"><input type="checkbox" id="ecSep" ${x.sep?'checked':''}> Já separei o dinheiro desta compra</label>`:''}
     </div>
     <div class="note">${parc?'A descrição, a categoria e a pessoa mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Com um nome em "De outra pessoa?", a compra vira reembolso a receber. Apague o nome para ela voltar a ser só sua. Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
@@ -572,7 +575,7 @@ function janelaEditarCompra(id){
       if(z.desc!==d||z.cat!==c){z.desc=d;z.cat=c;mudou=true;}
       if(!!z.terceiro!==terc||(terc&&z.quem!==quem)){ if(!terc||!z.terceiro) z.recebido=false; z.terceiro=terc; z.quem=terc?quem:''; mudou=true;}
       if(mudou) keys.add(ccKey(yy,mm));});
-    x.valor=v; if(podeSep){if(q('ecSep').checked)x.sep=true;else delete x.sep;}
+    x.valor=v; if(!parc){if(q('ecAssin').checked)x.assin=true;else delete x.assin;} if(podeSep){if(q('ecSep').checked)x.sep=true;else delete x.sep;}
     keys.forEach(touch); fim(); render();});
   document.addEventListener('keydown',tecla,true);
   document.body.appendChild(w); q('ecDesc').focus();
@@ -649,6 +652,7 @@ function janelaNovo(){
       <div class="ed-lab">Tipo${tipoPick('nTipo','Despesa')}</div>
       <div class="ed-lab">Categoria${catPick('nCat','Despesa','Alimentação')}</div>
       <label class="ed-full ed-chk"><input type="checkbox" id="nPago" checked> <span id="nPagoT">Já pago</span></label>
+      <label class="ed-full ed-chk"><input type="checkbox" id="nFixo"> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
     </div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div>
     <label class="note ed-mais"><input type="checkbox" id="nMais"> Continuar adicionando depois de salvar</label></form>`;
@@ -661,9 +665,9 @@ function janelaNovo(){
     const d=q('nDesc').value.trim(), v=parseBR(q('nVal').value), dt=q('nData').value;
     if(!d){avisoCampo(q('nDesc'),MSG_FALTA.aDesc);return;}
     if(!(v>0)){avisoCampo(q('nVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
-    yr(y).months[m].push({id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked});
+    yr(y).months[m].push({id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked});
     yr(y).keep=true; touch(monthKey(y,m)); render();
-    if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
+    if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nFixo').checked=false;q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
     fim(); showBanner(`"${d}" adicionado em ${MESL[m]}.`);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); q('nDesc').focus();
@@ -682,6 +686,7 @@ function janelaNovaCompra(cardId){
       <div class="ed-lab">Categoria${catPick('ncCat','Despesa','Alimentação')}</div>
       <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
       <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      <label class="ed-full ed-chk" id="ncAssinBox"><input type="checkbox" id="ncAssin"> <span>Assinatura (repete todo mês) <span class="note">· Netflix, Google One, Spotify…</span></span></label>
       <label class="sepbox ed-full" for="ncSep" id="ncSepBox" hidden><input type="checkbox" id="ncSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
       <div class="note ed-full" id="ncPrev"></div>
     </div>
@@ -691,9 +696,10 @@ function janelaNovaCompra(cardId){
   const cartaoSel=()=>CARTOES.find(k=>k.id===(corEscolhida(w,'ncCartao')||sel));
   const prev=()=>{const card=cartaoSel(), data=q('ncData').value, v=parseBR(q('ncVal').value), n=+q('ncParc').value||1, quem=q('ncQuem').value.trim();
     const ok=!!(card&&card.separa&&n===1); q('ncSepBox').hidden=!ok; if(!ok) q('ncSep').checked=false;
+    q('ncAssinBox').hidden=n>1; if(n>1) q('ncAssin').checked=false;
     if(!card||!/^\d{4}-\d\d-\d\d$/.test(data)){q('ncPrev').textContent='';return;}
     const f=faturaDe(card,data);
-    q('ncPrev').textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} do ${card.nome} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · vira reembolso a receber de ${quem}`:'')+(q('ncSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'');};
+    q('ncPrev').textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} do ${card.nome} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · vira reembolso a receber de ${quem}`:'')+(q('ncAssin').checked?' · assinatura: entra nas próximas faturas pelo "Copiar fixos"':'')+(q('ncSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'');};
   const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
   w.addEventListener('input',prev); w.addEventListener('change',prev);
@@ -704,10 +710,10 @@ function janelaNovaCompra(cardId){
     if(!desc){avisoCampo(q('ncDesc'),MSG_FALTA.cfDesc);return;}
     if(!(valor>0)){avisoCampo(q('ncVal'),'Digite um valor maior que zero, só com números (ex.: 297,00).');return;}
     if(!data){avisoCampo(q('ncData'),'Escolha a data da compra.');return;}
-    const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked});
+    const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked,assin:q('ncAssin').checked});
     render();
     const onde=f?` na fatura de ${MESL[f.m]}/${f.y} do ${card.nome}`:'';
-    if(q('ncMais').checked){q('ncDesc').value='';q('ncVal').value='';q('ncQuem').value='';q('ncParc').value='1';prev();q('ncDesc').focus();showBanner(`"${desc}" lançada${onde}. Pode lançar a próxima.`);return;}
+    if(q('ncMais').checked){q('ncDesc').value='';q('ncVal').value='';q('ncQuem').value='';q('ncAssin').checked=false;q('ncParc').value='1';prev();q('ncDesc').focus();showBanner(`"${desc}" lançada${onde}. Pode lançar a próxima.`);return;}
     fim(); showBanner(`"${desc}" lançada${onde}.`);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); prev(); q('ncDesc').focus();
@@ -995,6 +1001,17 @@ function barraFiltrosCC(compras,inline){
 }
 
 function prevMonth(){return cur>0?S.months[cur-1]:(Y[ano-1]?Y[ano-1].months[11]:[]);}
+function prevCC(){return cur>0?S.cc[cur-1]:(Y[ano-1]?Y[ano-1].cc[11]:{compras:[]});}
+/* "fixo": o que você marcou; lançamentos antigos (sem marcação) seguem a regra de antes */
+function regraFixo(x){
+  if(x.tipo==='Investimento') return true;
+  if(['Renda','Reembolso'].includes(x.tipo)) return ['Salário','Aluguel recebido','Reembolso'].includes(x.cat)&&!/nubank|cart[ãa]o|exame|corrida|congresso|whey|pel[íi]cula|col[íi]rio/i.test(x.desc);
+  if(x.tipo!=='Despesa') return false;
+  return ['Moradia','Financiamento','Dívidas e parcelas','Cuidados pessoais','Oferta e doações'].includes(x.cat)||(x.cat==='Carro'&&/seguro|gasolina/i.test(x.desc))||/\d+\/\d+/.test(x.desc);
+}
+function ehFixo(x){return x&&('fixo' in x)?!!x.fixo:regraFixo(x||{});}
+function assinPrev(){return ((prevCC()||{}).compras||[]).filter(x=>x.assin&&x.total===1);}
+function maisUmMes(iso){if(!/^\d{4}-\d\d-\d\d$/.test(iso||''))return '';const y=+iso.slice(0,4),m=+iso.slice(5,7)-1,d=+iso.slice(8,10),t=norm(y,m+1);return isoDe(t.y,t.m,Math.min(d,diasNoMes(t.y,t.m)));}
 
 function viewMes(){
   if(!hasData()) return viewBoasVindas();
@@ -1005,7 +1022,7 @@ function viewMes(){
   const fAtivo=filtrosAtivos(F);
   const ct={}; allItems(cur).forEach(x=>{if(x.tipo==='Despesa')ct[x.cat]=(ct[x.cat]||0)+(Number(x.valor)||0);});
   const cl=Object.entries(ct).sort((a,b)=>b[1]-a[1]); const mx=cl.length?cl[0][1]:1;
-  const prevHas=prevMonth().length, prevLbl=cur>0?MESL[cur-1]:'Dezembro de '+(ano-1);
+  const prevHas=prevMonth().length+assinPrev().length, prevLbl=cur>0?MESL[cur-1]:'Dezembro de '+(ano-1);
   const rows=items.map(x=>{const dd=diaDe(x)?x.data:'';return `<tr data-i="${x._i}">
       <td class="c-data">${dd?`${dd.slice(8,10)}/${dd.slice(5,7)}`:'<span class="note">Sem data</span>'}</td>
       <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span>${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>
@@ -1036,7 +1053,7 @@ function viewMes(){
         ${ct['Cartão de crédito']?'<div class="note">"Cartão de crédito" é uma fatura lançada inteira. Na aba Cartões, cada compra entra na sua categoria.</div>':''}
       </section>
       <section class="card"><h2>Começar o mês</h2>
-        <div class="note">Copia as contas fixas e rendas de ${prevLbl} como "a pagar" e "a receber". Faturas de cartão, mercado e gastos avulsos ficam de fora; parcelas avançam sozinhas (11/12 → 12/12).</div>
+        <div class="note">Copia de ${prevLbl} os lançamentos marcados como <b>fixo</b> (como "a pagar" e "a receber") e as <b>assinaturas</b> dos cartões. Parcelas avançam sozinhas (11/12 → 12/12).</div>
         <button class="btn ghost" data-act="copiar" ${prevHas?'':'disabled'}>Copiar fixos de ${prevLbl}</button></section>
       ${c.vale?`<section class="card"><h2>Vale alimentação</h2><div class="note">${brl(c.vale)} recebidos em vale. Fica fora do saldo.</div></section>`:''}
     </aside>
@@ -1135,10 +1152,10 @@ function norm(y,m){return {y:y+Math.floor(m/12),m:((m%12)+12)%12};}
 /* Em qual fatura (mês de vencimento) cai uma compra: compra no dia do fechamento ou depois vai para a próxima */
 function faturaDe(card,iso){const y=+iso.slice(0,4),m=+iso.slice(5,7)-1,d=+iso.slice(8,10);const fecha=m+(d>=card.fecha?1:0);return norm(y,card.vence>card.fecha?fecha:fecha+1);}
 function parcelas(total,n){const cents=Math.round(total*100),base=Math.floor(cents/n),resto=cents-base*n;return Array.from({length:n},(_,i)=>(base+(i<resto?1:0))/100);}
-function addCompra({cartao,data,desc,cat,valor,n,terceiro,quem,sep}){
+function addCompra({cartao,data,desc,cat,valor,n,terceiro,quem,sep,assin}){
   const card=CARTOES.find(c=>c.id===cartao); if(!card) return null;
   const f=faturaDe(card,data), grupo=uid(), vals=parcelas(valor,n), keys=new Set();
-  vals.forEach((v,i)=>{const t=norm(f.y,f.m+i);yr(t.y).cc[t.m].compras.push({id:uid(),grupo,cartao,data,desc,cat,valor:v,parcela:i+1,total:n,terceiro:!!terceiro,quem:terceiro?quem:'',recebido:false,...(sep&&n===1?{sep:true}:{})});keys.add(ccKey(t.y,t.m));});
+  vals.forEach((v,i)=>{const t=norm(f.y,f.m+i);yr(t.y).cc[t.m].compras.push({id:uid(),grupo,cartao,data,desc,cat,valor:v,parcela:i+1,total:n,terceiro:!!terceiro,quem:terceiro?quem:'',recebido:false,...(sep&&n===1?{sep:true}:{}),...(assin&&n===1?{assin:true}:{})});keys.add(ccKey(t.y,t.m));});
   keys.forEach(touch); return f;
 }
 function cadaCompra(fn){for(const y in Y){Y[y].cc.forEach((c,m)=>c.compras.forEach(x=>fn(x,+y,m,c)));}}
@@ -1177,6 +1194,7 @@ function viewCartoes(){
       <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span><div class="note">${[x.data?fmtData(x.data):'',x.total>1?`Parcela ${x.parcela} de ${x.total}`:'',x.terceiro?`de ${esc(x.quem||'outra pessoa')} (vira reembolso)`:''].filter(Boolean).join(' · ')}${k.separa&&x.total===1?` <button type="button" class="septog ${x.sep?'on':''}" data-act="sepcc" aria-pressed="${x.sep?'true':'false'}" title="${x.sep?'Clique se ainda não separou o dinheiro':'Clique se já separou o dinheiro desta compra'}">${ICO_COFRE} ${x.sep?'Separado':'Não separado'}</button>`:x.sep?` <span class="septog on">${ICO_COFRE} Separado</span>`:''}</div></td>
       <td class="c-cat"><span class="c-cn">${esc(x.cat)}</span></td>
       <td class="num c-val">${brl(x.valor).replace('R$ ','')}</td>
+      <td class="c-rec">${x.assin?'<span class="tag-rec" title="Repete todo mês: entra no &quot;Copiar fixos&quot;">assinatura</span>':''}</td>
       <td><div class="acoes"><button class="del edt" data-act="editcc" title="Editar compra" aria-label="Editar compra ${esc(x.desc)}">${ICO_LAPIS}</button><button class="del" data-act="delcc" title="${x.total>1?'Excluir a compra e todas as parcelas':'Excluir compra'}" aria-label="Excluir compra ${esc(x.desc)}">${ICO_LIXO}</button></div></td></tr>`).join('');
     return `<section class="card ccfatura" style="--c1:${corCartao(k)[2]}"><div class="row"><div><h2><span class="ccdot" aria-hidden="true"></span>${esc(k.nome)} · fatura de ${MESL[cur]}</h2><div class="note">Vence em ${venc} · fecha todo dia ${k.fecha}</div></div>
       <div class="row" style="gap:10px"><span style="font-family:var(--display);font-size:22px">${brl(f.total)}</span>${f.n?`<button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(k.id)}">${f.pago?'Pago':'A pagar'}</button>`:''}</div></div>
@@ -1185,7 +1203,7 @@ function viewCartoes(){
         <div class="note">${f.total-f.sep>0.004?`Faltam ${brl(f.total-f.sep)} sem separar · essa parte é despesa de ${MESL[cur]}`:'Fatura toda coberta pelo dinheiro separado'}</div></div>`:''}
       ${lista0.length?barraFiltrosCC(lista0,true):''}
       ${fcAtivo&&lista0.length?`<div class="note">${lista.length?`Mostrando ${lista.length} de ${lista0.length} ${lista0.length===1?'compra':'compras'} desta fatura.`:'Nenhuma compra desta fatura com esses filtros.'}</div>`:''}
-      ${lista.length?`<div class="tbl" id="lanc-cc-${esc(k.id)}"><table><thead><tr><th>Compra</th><th>Categoria</th><th class="num">Valor</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:lista0.length?'':`<div class="note">Nenhuma compra nesta fatura.</div>`}
+      ${lista.length?`<div class="tbl" id="lanc-cc-${esc(k.id)}"><table><thead><tr><th>Compra</th><th>Categoria</th><th class="num">Valor</th><th class="c-rec">Assinatura</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:lista0.length?'':`<div class="note">Nenhuma compra nesta fatura.</div>`}
       <div class="metaIn"><label for="banco-${esc(k.id)}">Valor que o banco cobrou</label><input id="banco-${esc(k.id)}" data-banco="${esc(k.id)}" inputmode="decimal" placeholder="opcional" value="${fmtIn(banco)}" ${hide()?'readonly':''}>
         ${dif===null?'<span class="note">Digite para conferir com o que foi lançado.</span>':dif===0?'<span class="pill ok">Confere com o banco</span>':dif>0?`<span class="pill part">Faltam ${brl(dif)} em compras</span><button class="btn ghost" data-act="difcc" data-card="${esc(k.id)}" data-dif="${dif}">Lançar diferença como Outros</button>`:`<span class="pill no">Lançado ${brl(-dif)} a mais que o banco</span>`}</div>
     </section>`;
@@ -1221,6 +1239,7 @@ function viewCartoes(){
         <div class="ccrow cardrow" style="border:0;padding-bottom:0"><div><b>${esc(k.nome)}</b><div class="note">Fecha dia ${k.fecha} · vence dia ${k.vence}</div>${k.separa?`<div class="note sepnote">${ICO_COFRE} Separo o dinheiro na hora da compra</div>`:''}</div>
           <div class="acoes"><button class="del edt" data-editcard="${esc(k.id)}" title="Editar cartão" aria-label="Editar cartão ${esc(k.nome)}">${ICO_LAPIS}</button><button class="del" data-delcard="${esc(k.id)}" title="Excluir cartão" aria-label="Excluir cartão ${esc(k.nome)}">${ICO_LIXO}</button></div></div>
         ${barraLimite(k)}
+        ${(()=>{const as=comprasK.filter(x=>x.assin);if(!as.length)return '';const t=as.reduce((a,x)=>a+(Number(x.valor)||0),0);return `<div class="ccassin"><div class="limtop"><span class="note">Assinaturas neste cartão</span><b>${brl(t)}/mês</b></div><div class="note">${as.map(x=>esc(x.desc)).join(' · ')}</div><div class="note">Elas entram na próxima fatura pelo botão "Copiar fixos" da aba Mês.</div></div>`;})()}
       </section>
       <section class="card"><h2>Próximas faturas</h2><div class="tbl"><table><thead><tr><th>Mês</th><th class="num">${esc(k.nome)}</th></tr></thead><tbody>${proxK.map(p=>`<tr><td class="mo">${MES[p.t.m]}/${String(p.t.y).slice(2)}</td><td class="num">${p.v?brl(p.v):'–'}</td></tr>`).join('')}</tbody></table></div>
         <div class="note">Só parcelas já lançadas. Compras novas entram conforme você lança.</div></section>
@@ -1430,19 +1449,20 @@ V.addEventListener('click',e=>{
     confirmar({titulo:x.total>1?'Excluir esta compra parcelada?':'Excluir esta compra?',texto:txt+' Isso não pode ser desfeito.',ok:'Excluir'}).then(sim=>{if(sim){apagarGrupo(x.grupo);render();}});return;}
   if(act==='difcc'){const v=Number(a.dataset.dif);if(v>0){S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:a.dataset.card,data:'',desc:'Diferença da fatura',cat:'Outros',valor:v,parcela:1,total:1,terceiro:false,quem:'',recebido:false});touch(ccKey(ano,cur));}render();return;}
   if(act==='copiar'){
-    const fixos=prevMonth().filter(x=>{
-      if(x.tipo==='Investimento') return true;
-      if(['Renda','Reembolso'].includes(x.tipo)) return ['Salário','Aluguel recebido','Reembolso'].includes(x.cat)&&!/nubank|cart[ãa]o|exame|corrida|congresso|whey|pel[íi]cula|col[íi]rio/i.test(x.desc);
-      if(x.tipo!=='Despesa') return false;
-      return ['Moradia','Financiamento','Dívidas e parcelas','Cuidados pessoais','Oferta e doações'].includes(x.cat)||(x.cat==='Carro'&&/seguro|gasolina/i.test(x.desc))||/\d+\/\d+/.test(x.desc);
-    });
-    const ja=new Set(S.months[cur].map(x=>x.desc.toLowerCase()));
-    fixos.forEach(x=>{ if(ja.has(x.desc.toLowerCase())) return;
+    const fixos=prevMonth().filter(ehFixo);
+    const ja=new Set(S.months[cur].map(x=>x.desc.toLowerCase())); let nF=0,nA=0;
+    fixos.forEach(x=>{
       const desc=x.desc.replace(/(\d+)\/(\d+)/,(s,p,q)=>+p<+q?`${+p+1}/${q}`:s); if(/(\d+)\/(\d+)/.test(x.desc)&&desc===x.desc) return;
-      const d=diaDe(x), it={id:uid(),desc,cat:x.cat,tipo:x.tipo,valor:x.valor,pago:false};
+      if(ja.has(desc.toLowerCase())) return; ja.add(desc.toLowerCase());
+      const d=diaDe(x), it={id:uid(),desc,cat:x.cat,tipo:x.tipo,valor:x.valor,pago:false,fixo:true};
       if(d) it.data=isoDe(ano,cur,Math.min(d,diasNoMes(ano,cur)));
-      S.months[cur].push(it);});
-    touch(monthKey(ano,cur)); render(); return;
+      S.months[cur].push(it); nF++;});
+    const jaCC=new Set(S.cc[cur].compras.map(x=>x.cartao+'|'+x.desc.toLowerCase()));
+    assinPrev().forEach(x=>{ const ch=x.cartao+'|'+x.desc.toLowerCase(); if(jaCC.has(ch)||!CARTOES.some(k=>k.id===x.cartao)) return; jaCC.add(ch);
+      S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:x.cartao,data:maisUmMes(x.data),desc:x.desc,cat:x.cat,valor:x.valor,parcela:1,total:1,terceiro:!!x.terceiro,quem:x.terceiro?(x.quem||''):'',recebido:false,assin:true}); nA++;});
+    if(nF) touch(monthKey(ano,cur)); if(nA) touch(ccKey(ano,cur)); render();
+    showBanner(nF||nA?`Copiado de ${cur>0?MESL[cur-1]:'Dezembro'}: ${[nF?`${nF} ${nF===1?'conta fixa':'contas fixas'}`:'',nA?`${nA} ${nA===1?'assinatura':'assinaturas'} do cartão`:''].filter(Boolean).join(' e ')}.`:'Nada novo para copiar: os fixos e as assinaturas já estão neste mês.');
+    return;
   }
   const tr=a.closest('tr[data-i]'); if(!tr) return;
   if(act==='pago'){const it=S.months[cur][+tr.dataset.i]; it.pago=!it.pago;}
