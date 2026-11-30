@@ -498,6 +498,34 @@ html,body{overflow-x:clip}
 .ccopt input:checked+span{border-color:var(--c1);box-shadow:0 0 0 2px var(--c1)}
 .ccopt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:640px){.carteira.grade .ccard.novo{aspect-ratio:auto;height:84px;flex-direction:row}.carteira.grade{grid-template-columns:1fr;justify-items:center}.carteira.grade .ccard{width:100%;max-width:340px}.ccbarra .btn{flex:1 1 auto;justify-content:center}}
+
+/* Lançar falando */
+.addrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.addvoz{display:inline-flex;align-items:center;gap:7px;padding:10px 14px;font-size:14px;border-radius:10px}
+.addvoz svg{width:18px;height:18px}
+.modal-voz{gap:14px}
+.vz-mic{width:84px;height:84px;border-radius:50%;border:0;background:var(--accent);color:var(--surface);display:grid;place-items:center;margin:4px auto;cursor:pointer;box-shadow:0 8px 22px -8px var(--accent);transition:transform .15s}
+.vz-mic svg{width:36px;height:36px}
+.vz-mic:active{transform:scale(.95)}
+.vz-mic.on{background:var(--bad);box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 55%,transparent);animation:vzPulso 1.3s infinite}
+@keyframes vzPulso{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 50%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
+.vz-st{text-align:center;min-height:2.6em}
+.vz-st.on{color:var(--bad);font-weight:600}.vz-st.err{color:var(--bad)}
+.vz-lab{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.vz-txt{width:100%;resize:vertical;font:inherit;font-size:15px;line-height:1.4}
+.modal-conf{max-width:520px}
+.vz-lista{overflow:auto;display:flex;flex-direction:column;gap:12px;max-height:56vh;padding-right:2px}
+.vz-item{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.vz-ih{display:flex;justify-content:space-between;align-items:center}
+.vz-n{font-weight:600;font-size:13px;color:var(--accent)}
+.vz-del{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px;display:grid;place-items:center}
+.vz-del svg{width:17px;height:17px}.vz-del:hover{color:var(--bad);background:var(--bad-soft)}
+.vz-orig{font-style:italic}
+.vz-add{align-self:flex-start}
+.vz-tot{display:flex;justify-content:space-between;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+.vz-parc[hidden],.vz-pago[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.vz-mic.on{animation:none}}
+@media (max-width:640px){.addvoz span{display:none}.addvoz{padding:10px 12px}}
 </style>
 </head>
 <body>
@@ -534,6 +562,6 @@ html,body{overflow-x:clip}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
