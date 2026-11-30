@@ -553,9 +553,10 @@ function janelaEditarCompra(id){
       <label class="ed-full">Descrição<input class="field" id="ecDesc" value="${esc(x.desc)}" required></label>
       <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat)}</div>
       <label>Valor${parc?' da parcela':''} (R$)<input class="field" id="ecVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(x.valor)}" placeholder="0,00" required></label>
+      <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ecQuem" value="${esc(x.terceiro?(x.quem||''):'')}" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
       ${podeSep?`<label class="ed-full ed-chk"><input type="checkbox" id="ecSep" ${x.sep?'checked':''}> Já separei o dinheiro desta compra</label>`:''}
     </div>
-    <div class="note">${parc?'A descrição e a categoria mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
+    <div class="note">${parc?'A descrição, a categoria e a pessoa mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Com um nome em "De outra pessoa?", a compra vira reembolso a receber. Apague o nome para ela voltar a ser só sua. Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
@@ -566,7 +567,11 @@ function janelaEditarCompra(id){
     if(!d){avisoCampo(q('ecDesc'),'Escreva uma descrição (ex.: Mercado).');return;}
     if(!(v>0)){avisoCampo(q('ecVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
     const keys=new Set([ccKey(y,m)]);
-    cadaCompra((z,yy,mm)=>{if(z.grupo===x.grupo&&(z.desc!==d||z.cat!==c)){z.desc=d;z.cat=c;keys.add(ccKey(yy,mm));}});
+    const quem=q('ecQuem').value.trim(), terc=!!quem;
+    cadaCompra((z,yy,mm)=>{if(z.grupo!==x.grupo)return; let mudou=false;
+      if(z.desc!==d||z.cat!==c){z.desc=d;z.cat=c;mudou=true;}
+      if(!!z.terceiro!==terc||(terc&&z.quem!==quem)){ if(!terc||!z.terceiro) z.recebido=false; z.terceiro=terc; z.quem=terc?quem:''; mudou=true;}
+      if(mudou) keys.add(ccKey(yy,mm));});
     x.valor=v; if(podeSep){if(q('ecSep').checked)x.sep=true;else delete x.sep;}
     keys.forEach(touch); fim(); render();});
   document.addEventListener('keydown',tecla,true);
@@ -676,7 +681,7 @@ function janelaNovaCompra(cardId){
       <label>Data da compra<input class="field" type="date" id="ncData" value="${hojeISO()}" required></label>
       <div class="ed-lab">Categoria${catPick('ncCat','Despesa','Alimentação')}</div>
       <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
-      <label class="ed-full">De outra pessoa? <span class="note">(opcional)</span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
       <label class="sepbox ed-full" for="ncSep" id="ncSepBox" hidden><input type="checkbox" id="ncSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
       <div class="note ed-full" id="ncPrev"></div>
     </div>
