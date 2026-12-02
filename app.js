@@ -393,7 +393,10 @@ function render(){
   v.innerHTML= tab==='mes'?viewMes(): tab==='cartoes'?viewCartoes(): tab==='ano'?viewAno(): tab==='metas'?viewMetas(): tab==='pat'?viewPat(): viewAjustes();
   if(tab==='cartoes') previewCompra();
   const chave=tab+'|'+ano+'|'+cur;
-  if(ULTIMA_TELA&&ULTIMA_TELA!==chave){v.classList.remove('entra','entra-mes');void v.offsetWidth;v.classList.add(ULTIMA_TELA.split('|')[0]!==tab?'entra':'entra-mes');}
+  /* animação só ao trocar de aba ou de mês; depois a classe sai, para a tela não "pular" de novo a cada atualização */
+  clearTimeout(window.__entraT);
+  if(ULTIMA_TELA&&ULTIMA_TELA!==chave){v.classList.remove('entra','entra-mes');void v.offsetWidth;v.classList.add(ULTIMA_TELA.split('|')[0]!==tab?'entra':'entra-mes');window.__entraT=setTimeout(()=>v.classList.remove('entra','entra-mes'),700);}
+  else v.classList.remove('entra','entra-mes');
   ULTIMA_TELA=chave;
   if(tab==='ano') chartAno(); if(tab==='pat') chartPat();
 }
