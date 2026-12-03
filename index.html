@@ -75,6 +75,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .kpi .l{font-size:12px;color:var(--muted)}
 .kpi .v{font-family:var(--display);font-size:21px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .s{font-size:12px;color:var(--muted)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.kpi-ver{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--accent);font:600 12px var(--body);padding:2px 6px;margin:-2px -6px -2px 0;border-radius:7px;cursor:pointer}
+.kpi-ver:hover,.kpi-ver:focus-visible{background:var(--accent-soft)}
 .kpi.hl{border-color:var(--accent);background:var(--accent-soft)}
 .pos{color:var(--good)}.neg{color:var(--bad)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
@@ -603,6 +606,6 @@ html,body{overflow-x:clip}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
