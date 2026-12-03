@@ -7,7 +7,7 @@
 
 const MES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const MESL=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const TIPOS=['Renda','Reembolso','Transferência','Despesa','Investimento','Vale (benefício)'];
+const TIPOS=['Despesa','Investimento','Reembolso','Renda','Transferência','Vale (benefício)']; /* ordem alfabética */
 const CATS_PADRAO={
  'Renda':['Salário','Comissão','Aluguel recebido','Férias','Restituição IR','Outras entradas'],
  'Reembolso':['Reembolso'],
@@ -443,7 +443,7 @@ function cpPosicionar(box){
 }
 function cpFechar(exceto){document.querySelectorAll('.catpick .cp-menu:not([hidden])').forEach(m=>{if(m.parentElement===exceto)return;m.hidden=true;m.parentElement.querySelector('.cp-btn').setAttribute('aria-expanded','false');});}
 function cpEscolher(box,c){const inp=box.querySelector('input[type=hidden]');inp.value=c;box.querySelector('.cp-txt').textContent=c;box.classList.remove('vazia','erro');const em=box.querySelector('.cp-msg');if(em)em.remove();cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
-function setCatPick(id,tipo,sel,vazia){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(vazia?'':(l[0]||'Outros'));inp.value=v;box.querySelector('.cp-txt').textContent=v||CAT_VAZIA;box.classList.toggle('vazia',!v);}
+function setCatPick(id,tipo,sel,vazia){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(l.length===1?l[0]:vazia?'':(l[0]||'Outros')); /* tipo com uma categoria só (ex.: Reembolso) já vem preenchido */inp.value=v;box.querySelector('.cp-txt').textContent=v||CAT_VAZIA;box.classList.toggle('vazia',!v);}
 /* categoria obrigatória: avisa no próprio seletor */
 function faltaCat(id,msg){const inp=document.getElementById(id);if(!inp||inp.value)return false;const box=inp.closest('.catpick');box.classList.add('erro');
   if(!box.querySelector('.cp-msg'))box.insertAdjacentHTML('beforeend',`<div class="cp-msg" role="alert">${msg||'Escolha uma categoria.'}</div>`);box.querySelector('.cp-btn').focus();return true;}
@@ -518,6 +518,7 @@ function janelaSeparadas(cardId,fy,fm,doMes){
 function janelaEditar(i){
   const y=ano, m=cur, it=yr(y).months[m][i]; if(!it) return;
   const l=limMes(), dd=diaDe(it)?it.data:'';
+  const vin=it.reemb?yr(y).months[m].find(z=>z.id===it.reemb):null; /* reembolso ligado a esta despesa */
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="edT" novalidate>
     <div class="sj-top"><div><h2 id="edT">Editar lançamento</h2><div class="note">${MESL[m]} de ${y}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
@@ -527,9 +528,16 @@ function janelaEditar(i){
       <label>Valor (R$)<input class="field" id="eVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(it.valor)}" placeholder="0,00" required></label>
       <div class="ed-lab">Tipo${tipoPick('eTipo',it.tipo)}</div>
       <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat||'')}</div>
+      <label class="ed-full" id="eQuemBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>De quem? <span class="note">(quem vai te pagar · aparece no PDF de reembolsos)</span></span><input class="field" id="eQuem" maxlength="40" value="${esc(it.tipo==='Reembolso'?pessoaReemb(it):'')}" placeholder="Ex.: Vitória"></label>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${ENTRADA.has(it.tipo)?'Já recebido':'Já pago'}</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="eFixo" ${ehFixo(it)?'checked':''}> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
+      <label class="ed-full ed-chk" id="eReqBox" ${it.tipo==='Despesa'?'':'hidden'}><input type="checkbox" id="eReq" ${vin?'checked':''}> <span>Este lançamento requer reembolso?</span></label>
+      <div class="ed-full ed-grid nreq" id="eReqCampos" ${vin&&it.tipo==='Despesa'?'':'hidden'}>
+        <label>Quem vai te pagar?<input class="field" id="eRQuem" maxlength="40" value="${esc(vin?pessoaReemb(vin):'')}" placeholder="Ex.: Vitória"></label>
+        <label>Valor do reembolso (R$)<input class="field" id="eRVal" inputmode="decimal" autocomplete="off" value="${vin&&!hide()?fmtMoeda(vin.valor):''}" placeholder="o valor todo"></label>
+        <div class="ed-full note">${vin?`Ligado ao reembolso "${esc(vin.desc)}". Desmarcar a caixinha apaga esse reembolso.`:'O app cria o reembolso a receber junto, com o nome da pessoa na frente.'}</div>
+      </div>
     </div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
@@ -537,7 +545,9 @@ function janelaEditar(i){
   const q=id=>w.querySelector('#'+id);
   const avisoMove=()=>{const dt=q('eData').value,el=q('eMove');if(/^\d{4}-\d\d-\d\d$/.test(dt)&&dt.slice(0,7)!==`${y}-${pad(m)}`){const ny=+dt.slice(0,4),nm=+dt.slice(5,7)-1;el.textContent=`Ao salvar, este lançamento passa para ${MESL[nm]} de ${ny}.`;el.hidden=false;}else el.hidden=true;};
   q('eData').addEventListener('input',avisoMove); q('eData').addEventListener('change',avisoMove);
-  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('eQuemBox').hidden=t!=='Reembolso';q('eReqBox').hidden=t!=='Despesa';q('eReqCampos').hidden=t!=='Despesa'||!q('eReq').checked;q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('eReq').addEventListener('change',()=>{q('eReqCampos').hidden=!q('eReq').checked;if(q('eReq').checked&&!q('eRQuem').value)q('eRQuem').focus();});
+  q('eRVal').addEventListener('input',e=>{const el=e.target;el.value=el.value.replace(/[^\d.,]/g,'');});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('eDesc').value.trim(), v=hide()&&!q('eVal').value?it.valor:parseBR(q('eVal').value), dt=q('eData').value;
@@ -545,11 +555,21 @@ function janelaEditar(i){
     if(!(v>0)){avisoCampo(q('eVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
     if(faltaCat('eCat')) return;
     if(dt&&!/^\d{4}-\d\d-\d\d$/.test(dt)){avisoCampo(q('eData'),'Escolha uma data válida no calendário.');return;}
-    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; if(dt) it.data=dt; else delete it.data;
-    if(dt&&dt.slice(0,7)!==`${y}-${pad(m)}`){   // mudou de mês: o lançamento vai para a lista do outro mês
+    const req=q('eTipo').value==='Despesa'&&q('eReq').checked, rq=q('eRQuem').value.trim(), rv=q('eRVal').value.trim()?parseBR(q('eRVal').value):(vin&&hide()?vin.valor:v);
+    if(req&&!rq){avisoCampo(q('eRQuem'),'Escreva o nome de quem vai te pagar.');return;}
+    if(req&&!(rv>0)){avisoCampo(q('eRVal'),'Digite um valor maior que zero (ex.: 456,52).');return;}
+    if(req&&rv>v+0.004){avisoCampo(q('eRVal'),'O reembolso não pode ser maior que o valor do lançamento.');return;}
+    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; {const qm=q('eQuem').value.trim(); if(it.tipo==='Reembolso'&&qm) it.quem=qm; else delete it.quem;} if(dt) it.data=dt; else delete it.data;
+    /* reembolso ligado: cria, atualiza ou apaga */
+    let rb=vin;
+    if(req){ if(!rb){rb={id:uid(),tipo:'Reembolso',cat:cats('Reembolso')[0]||'Reembolso',pago:false,vinc:it.id};yr(y).months[m].push(rb);}
+      rb.desc=`${rq} – ${d}`; rb.valor=Math.round(rv*100)/100; rb.quem=rq; rb.fixo=it.fixo; if(it.data) rb.data=it.data; else delete rb.data; it.reemb=rb.id; }
+    else { if(rb&&it.tipo==='Despesa'){const arr=yr(y).months[m],j=arr.indexOf(rb);if(j>=0)arr.splice(j,1);} if(rb&&it.tipo!=='Despesa') delete rb.vinc; delete it.reemb; rb=null; }
+    if(dt&&dt.slice(0,7)!==`${y}-${pad(m)}`){   // mudou de mês: o lançamento (e o reembolso ligado) vão para a lista do outro mês
       const ny=+dt.slice(0,4), nm=+dt.slice(5,7)-1, arr=yr(y).months[m], idx=arr.indexOf(it);
       if(idx>=0) arr.splice(idx,1);
       yr(ny).months[nm].push(it); yr(ny).keep=true;
+      if(rb){const j=arr.indexOf(rb); if(j>=0){arr.splice(j,1); yr(ny).months[nm].push(rb);}}
       touch(monthKey(y,m)); touch(monthKey(ny,nm)); fim(); render();
       showBanner(`"${d}" foi para ${MESL[nm]} de ${ny}. Para ver, escolha ${MES[nm]}${ny!==ano?' de '+ny:''} na barra de meses.`);
       return;}
@@ -676,25 +696,115 @@ function janelaRenomearCat(tipo,velho){
   document.body.appendChild(w); q('rcNome').select();
 }
 /* janela com os reembolsos (compras de outras pessoas nos cartões) da fatura do mês */
+const ICO_PDF='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9.5 15.5 12 18l2.5-2.5"/></svg>';
+/* ---------- PDF simples (sem bibliotecas): texto em Helvetica, páginas A4 ---------- */
+const PDF_LARG=(()=>{const w={};' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~'.split('').forEach((c,i)=>{w[c]=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584][i];});return w;})();
+function pdfTxtW(t,tam,neg){let w=0;for(const ch of t){const b=ch.normalize('NFD')[0];w+=PDF_LARG[b]||(ch==='–'?556:ch==='·'?278:556);}return w*tam/1000*(neg?1.06:1);}
+function pdfEsc(t){const m={'–':'\x96','—':'\x97','·':'\xb7','“':'\x93','”':'\x94','‘':'\x91','’':'\x92','…':'\x85','€':'\x80'};let o='';for(const ch of String(t)){let c=m[ch]||ch;if(c.charCodeAt(0)>255)c='?';if(c==='('||c===')'||c==='\\')c='\\'+c;o+=c;}return o;}
+function pdfCorta(t,tam,max,neg){if(pdfTxtW(t,tam,neg)<=max)return t;while(t.length>1&&pdfTxtW(t+'…',tam,neg)>max)t=t.slice(0,-1);return t.trimEnd()+'…';}
+function pdfMontar(paginas){/* paginas: array de strings de conteúdo */
+  const objs=[]; const add=s=>{objs.push(s);return objs.length;};
+  add('<< /Type /Catalog /Pages 2 0 R >>'); add('PAGES');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const kids=[]; paginas.forEach(c=>{const ci=add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`));});
+  objs[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+  let out='%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const off=[];
+  objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`;});
+  const xref=out.length; out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('');
+  out+=`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const u=new Uint8Array(out.length); for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255; return u;
+}
+function pdfReembolso(y,m,pessoa){
+  const xs=itensReembolso(y,m).filter(x=>x.pessoa===pessoa).sort((a,b)=>(a.fonte===b.fonte?0:a.fonte==='mes'?-1:1)||(a.data||'').localeCompare(b.data||''));
+  if(!xs.length) return;
+  const nome=(settings().nome||'').trim(), tot=xs.reduce((a,x)=>a+x.valor,0), rec=xs.filter(x=>x.recebido).reduce((a,x)=>a+x.valor,0), falta=tot-rec;
+  const hoje=new Date(), hj=`${pad2(hoje.getDate())}/${pad2(hoje.getMonth()+1)}/${hoje.getFullYear()}`, mesTxt=`${MESL[m]} de ${y}`;
+  const V=n=>'R$ '+Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const pags=[]; let c='', yy=0;
+  const T=(x,y0,t,tam,neg,cor)=>{c+=`BT ${cor||'0.08 0.14 0.11'} rg /${neg?'F2':'F1'} ${tam} Tf ${x.toFixed(1)} ${y0.toFixed(1)} Td (${pdfEsc(t)}) Tj ET\n`;};
+  const TD=(xd,y0,t,tam,neg,cor)=>T(xd-pdfTxtW(t,tam,neg),y0,t,tam,neg,cor);
+  const L=(x1,y1,x2,y2,cor,lw)=>{c+=`${cor||'0.85 0.88 0.86'} RG ${lw||0.6} w ${x1} ${y1} m ${x2} ${y2} l S\n`;};
+  const RET=(x,y0,w,h,cor)=>{c+=`${cor} rg ${x} ${y0} ${w} ${h} re f\n`;};
+  const cabec=(primeira)=>{c=''; RET(0,762,595,80,'0.122 0.373 0.275');
+    T(40,808,'Meu Bolso',20,true,'1 1 1'); T(40,788,'Resumo de reembolso',11,false,'0.85 0.93 0.89');
+    TD(555,808,hj,10,false,'0.85 0.93 0.89');
+    yy=730;
+    if(primeira){T(40,yy,`Reembolso de ${pessoa}`,18,true); yy-=22;
+      T(40,yy,(nome?`Valores que ${pessoa} tem a devolver a ${nome}, referentes a ${mesTxt}.`:`Valores que ${pessoa} tem a devolver, referentes a ${mesTxt}.`),10.5,false,'0.3 0.36 0.33'); yy-=15;
+      {const tC=xs.some(x=>x.fonte==='cc'), tM=xs.some(x=>x.fonte==='mes');
+       T(40,yy,tC&&tM?`Inclui despesas pagas para ${pessoa} e compras feitas no cartão de crédito em nome de ${pessoa}.`:tC?`Compras feitas no cartão de crédito em nome de ${pessoa}.`:`Despesas pagas para ${pessoa}.`,10.5,false,'0.3 0.36 0.33');} yy-=30;}
+    // cabeçalho da tabela
+    RET(40,yy-6,515,22,'0.93 0.96 0.94');
+    T(48,yy+1,'DATA',8.5,true,'0.3 0.36 0.33'); T(110,yy+1,'DESCRIÇÃO',8.5,true,'0.3 0.36 0.33'); T(330,yy+1,'ORIGEM',8.5,true,'0.3 0.36 0.33'); TD(470,yy+1,'VALOR',8.5,true,'0.3 0.36 0.33'); T(485,yy+1,'SITUAÇÃO',8.5,true,'0.3 0.36 0.33');
+    yy-=26;};
+  const rodape=(n)=>{L(40,52,555,52); T(40,38,'Gerado pelo app Meu Bolso',8.5,false,'0.45 0.5 0.47'); TD(555,38,`Página ${n}`,8.5,false,'0.45 0.5 0.47');};
+  cabec(true);
+  xs.forEach(x=>{
+    if(yy<150){rodape(pags.length+1);pags.push(c);cabec(false);}
+    const d=x.data?fmtData(x.data):'—';
+    T(48,yy,d,10); T(110,yy,pdfCorta(x.desc,10,210,true),10,true); T(330,yy,pdfCorta(x.fonte==='cc'?x.origem:'Despesa do mês',10,130),10);
+    TD(470,yy,V(x.valor),10,true); T(485,yy,x.recebido?'Recebido':'A receber',9.5,false,x.recebido?'0.1 0.5 0.32':'0.62 0.42 0.05');
+    L(40,yy-9,555,yy-9); yy-=24;});
+  if(yy<170){rodape(pags.length+1);pags.push(c);cabec(false);yy=700;}
+  yy-=8; RET(325,yy-70,230,82,'0.95 0.97 0.96');
+  T(338,yy-8,'Total',10.5,false,'0.3 0.36 0.33'); TD(545,yy-8,V(tot),10.5,true);
+  T(338,yy-28,'Já recebido',10.5,false,'0.3 0.36 0.33'); TD(545,yy-28,V(rec),10.5,true,'0.1 0.5 0.32');
+  L(338,yy-40,545,yy-40,'0.8 0.85 0.82');
+  T(338,yy-60,'Valor a pagar',12,true); TD(545,yy-60,V(falta),13,true,falta>0.004?'0.122 0.373 0.275':'0.1 0.5 0.32');
+  T(40,yy-8,`${xs.length} ${xs.length===1?'item':'itens'}`,10.5,false,'0.3 0.36 0.33');
+  if(falta<=0.004) T(40,yy-28,'Tudo já foi pago. Obrigado!',10.5,true,'0.1 0.5 0.32');
+  rodape(pags.length+1); pags.push(c);
+  const bytes=pdfMontar(pags), nomeArq=`Reembolso ${pessoa} - ${MESL[m]} ${y}.pdf`.replace(/[\\/:*?"<>|]/g,'');
+  const arq=new File([bytes],nomeArq,{type:'application/pdf'});
+  const baixar=()=>{const u=URL.createObjectURL(arq),a=document.createElement('a');a.href=u;a.download=nomeArq;a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},30000);showBanner(`PDF "${nomeArq}" baixado.`);};
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[arq]})){
+    navigator.share({files:[arq],title:nomeArq,text:`Reembolso – ${mesTxt}: ${V(falta)} a pagar.`}).catch(e=>{if(e&&e.name!=='AbortError')baixar();});
+  } else baixar();
+}
+function pad2(n){return String(n).padStart(2,'0');}
+/* de quem é um reembolso lançado no mês: o campo "De quem?" ou, nos antigos, o nome no começo da descrição */
+const REEMB_NAO_NOME=new Set(['cartão','cartao','fatura','reembolso','pix','transferência','transferencia','saldo','conta']);
+function pessoaReemb(x){
+  if(x.quem&&x.quem.trim()) return x.quem.trim();
+  const d=(x.desc||'').trim(), tk=d.split(/\s+/), t0=(tk[0]||'').replace(/[–\-:,]+$/,'');
+  if(!t0||REEMB_NAO_NOME.has(t0.toLowerCase())) return '';
+  const cartoes=new Set(CARTOES.map(k=>(k.nome||'').split(/\s+/)[0].toLowerCase()));
+  if(tk.length>1&&cartoes.has((tk[1]||'').replace(/[–\-:,]+$/,'').toLowerCase())) return t0;
+  const mt=d.match(/^(\S+)\s+[–-]\s+\S/); if(mt&&!REEMB_NAO_NOME.has(mt[1].toLowerCase())) return mt[1];
+  return '';
+}
+/* tudo o que alguém tem a te devolver no mês: compras de outras pessoas nos cartões + reembolsos lançados no mês */
+function itensReembolso(y,m){
+  const Yy=yr(y), o=[];
+  Yy.cc[m].compras.filter(x=>x.terceiro).forEach(x=>o.push({id:x.id,fonte:'cc',pessoa:x.quem||'Outra pessoa',desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),data:x.data||'',origem:'Cartão '+nomeCartao(x.cartao),valor:Number(x.valor)||0,recebido:!!x.recebido}));
+  Yy.months[m].filter(x=>x.tipo==='Reembolso').forEach(x=>o.push({id:x.id,fonte:'mes',pessoa:pessoaReemb(x),desc:x.desc,data:x.data||'',origem:'Lançado no mês',valor:Number(x.valor)||0,recebido:!!x.pago}));
+  return o;
+}
 function janelaReembolsos(){
   const y=ano, m=cur, ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   const montar=()=>{
-    const lista=yr(y).cc[m].compras.filter(x=>x.terceiro);
-    const tot=lista.reduce((a,x)=>a+(Number(x.valor)||0),0), rec=lista.filter(x=>x.recebido).reduce((a,x)=>a+(Number(x.valor)||0),0);
-    const gr={};lista.forEach(x=>{(gr[x.quem||'Outra pessoa']=gr[x.quem||'Outra pessoa']||[]).push(x);});
-    const grupos=Object.entries(gr).sort((a,b)=>b[1].reduce((s,x)=>s+x.valor,0)-a[1].reduce((s,x)=>s+x.valor,0));
+    const lista=itensReembolso(y,m);
+    const tot=lista.reduce((a,x)=>a+x.valor,0), rec=lista.filter(x=>x.recebido).reduce((a,x)=>a+x.valor,0);
+    const gr={};lista.forEach(x=>{(gr[x.pessoa]=gr[x.pessoa]||[]).push(x);});
+    const grupos=Object.entries(gr).sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||b[1].reduce((s,x)=>s+x.valor,0)-a[1].reduce((s,x)=>s+x.valor,0));
     w.innerHTML=`<div class="modal modal-lista" role="dialog" aria-modal="true" aria-labelledby="rbT">
-      <div class="sj-top"><div><h2 id="rbT">Reembolsos dos cartões</h2><div class="note">Fatura de ${MESL[m]}${y!==HOJE_ANO?'/'+y:''} · compras feitas para outras pessoas</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
-      <div class="rb-lista">${grupos.map(([q,xs])=>{const st=xs.reduce((a,x)=>a+(Number(x.valor)||0),0);return `<div class="rb-grupo"><div class="rb-pessoa"><b>${esc(q)}</b><span>${brl(st)}</span></div>
-        <ul class="sj-lista">${xs.map(x=>`<li><div><b>${esc(x.desc)}${x.total>1?` ${x.parcela}/${x.total}`:''}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · cartão ${esc(nomeCartao(x.cartao))}</div></div><div class="rb-dir"><span class="sj-v">${brl(x.valor)}</span><button class="paid ${x.recebido?'yes':'no'}" data-rb="${esc(x.id)}">${x.recebido?'Recebido':'A receber'}</button></div></li>`).join('')}</ul></div>`;}).join('')}</div>
+      <div class="sj-top"><div><h2 id="rbT">Reembolsos de ${MESL[m]}${y!==HOJE_ANO?'/'+y:''}</h2><div class="note">O que outras pessoas têm a te devolver: compras feitas para elas nos cartões e reembolsos lançados no mês</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+      <div class="rb-lista">${grupos.length?grupos.map(([q,xs])=>{const st=xs.reduce((a,x)=>a+x.valor,0);return `<div class="rb-grupo"><div class="rb-pessoa"><b>${q?esc(q):'Sem nome'}</b><span class="rb-pdir"><span>${brl(st)}</span>${q?`<button type="button" class="chip rb-pdf" data-rbpdf="${esc(q)}" title="Gerar um PDF com o que ${esc(q)} tem a te devolver">${ICO_PDF} PDF</button>`:''}</span></div>
+        ${q?'':'<div class="note rb-semnome">Para incluir estes no PDF de alguém, abra o lançamento pelo lápis e preencha "De quem?".</div>'}
+        <ul class="sj-lista">${xs.map(x=>`<li><div><b>${esc(x.desc)}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · ${esc(x.origem)}</div></div><div class="rb-dir"><span class="sj-v">${brl(x.valor)}</span><button class="paid ${x.recebido?'yes':'no'}" data-rb="${esc(x.fonte)}|${esc(x.id)}">${x.recebido?'Recebido':'A receber'}</button></div></li>`).join('')}</ul></div>`;}).join(''):'<div class="note" style="padding:12px 0">Nenhum reembolso neste mês.</div>'}</div>
       <div class="rb-tot"><div><span>Total</span><b>${brl(tot)}</b></div><div class="pos"><span>Já recebido</span><b>${brl(rec)}</b></div><div class="${tot-rec>0.004?'rb-falta':''}"><span>A receber</span><b>${brl(tot-rec)}</b></div></div>
-      <div class="note">Toque em "A receber" quando a pessoa te pagar. O valor entra como Reembolso no mês.</div>
+      <div class="note">Toque em "A receber" quando a pessoa te pagar. O botão "PDF" gera um resumo do que cada pessoa tem a te devolver neste mês, para você enviar.</div>
       <div class="modal-bt um"><button class="btn" data-r="0">Fechar</button></div></div>`;
   };
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   w.addEventListener('click',e=>{
-    const b=e.target.closest('[data-rb]'); if(b){const x=yr(y).cc[m].compras.find(z=>z.id===b.dataset.rb);if(x){x.recebido=!x.recebido;touch(ccKey(y,m));render();montar();const nb=w.querySelector(`[data-rb="${b.dataset.rb}"]`);nb&&nb.focus();}return;}
+    const pb=e.target.closest('[data-rbpdf]'); if(pb){pdfReembolso(y,m,pb.dataset.rbpdf);return;}
+    const b=e.target.closest('[data-rb]'); if(b){const [fonte,id]=b.dataset.rb.split('|');
+      if(fonte==='cc'){const x=yr(y).cc[m].compras.find(z=>z.id===id);if(x){x.recebido=!x.recebido;touch(ccKey(y,m));}}
+      else{const x=yr(y).months[m].find(z=>z.id===id);if(x){x.pago=!x.pago;touch(monthKey(y,m));}}
+      render();montar();const nb=w.querySelector(`[data-rb="${b.dataset.rb}"]`);nb&&nb.focus();return;}
     if(e.target.closest('[data-r]')||e.target===w)fim();});
   document.addEventListener('keydown',tecla,true);
   montar(); document.body.appendChild(w); w.querySelector('.sj-x').focus();
@@ -711,15 +821,24 @@ function janelaNovo(){
       <label>Data<input class="field" type="date" id="nData" value="${isoDe(y,m,diaPadrao())}" min="${limMes().min}" max="${limMes().max}"></label>
       <div class="ed-lab">Tipo${tipoPick('nTipo','')}</div>
       <div class="ed-lab">Categoria${catPick('nCat','','')}</div>
+
       <label class="ed-full ed-chk"><input type="checkbox" id="nPago" checked> <span id="nPagoT">Já pago</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="nFixo"> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
+      <label class="ed-full ed-chk" id="nReqBox" hidden><input type="checkbox" id="nReq"> <span>Este lançamento requer reembolso?</span></label>
+      <div class="ed-full ed-grid nreq" id="nReqCampos" hidden>
+        <label>Quem vai te pagar?<input class="field" id="nRQuem" maxlength="40" placeholder="Ex.: Vitória"></label>
+        <label>Valor do reembolso (R$)<input class="field" id="nRVal" inputmode="decimal" autocomplete="off" placeholder="o valor todo"></label>
+        <div class="ed-full note">O app cria o reembolso a receber junto, com o nome da pessoa na frente (ex.: "Vitória – Financiamento").</div>
+      </div>
     </div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div>
     <label class="note ed-mais"><input type="checkbox" id="nMais"> Continuar adicionando depois de salvar</label></form>`;
   const q=i=>w.querySelector('#'+i);
   const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
-  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value,true);q('nPagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('nReq').addEventListener('change',()=>{q('nReqCampos').hidden=!q('nReq').checked;if(q('nReq').checked)q('nRQuem').focus();});
+  q('nRVal').addEventListener('input',e=>{const el=e.target;el.value=el.value.replace(/[^\d.,]/g,'');});
+  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value,true);q('nReqBox').hidden=t!=='Despesa';if(t!=='Despesa'){q('nReq').checked=false;q('nReqCampos').hidden=true;}q('nPagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('nDesc').value.trim(), v=parseBR(q('nVal').value), dt=q('nData').value;
@@ -727,9 +846,14 @@ function janelaNovo(){
     if(!(v>0)){avisoCampo(q('nVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
     if(faltaCat('nTipo','Escolha o tipo.')) return;
     if(faltaCat('nCat')) return;
-    yr(y).months[m].push({id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked});
+    const req=q('nTipo').value==='Despesa'&&q('nReq').checked, rq=q('nRQuem').value.trim(), rv=q('nRVal').value.trim()?parseBR(q('nRVal').value):v;
+    if(req&&!rq){avisoCampo(q('nRQuem'),'Escreva o nome de quem vai te pagar.');return;}
+    if(req&&!(rv>0)){avisoCampo(q('nRVal'),'Digite um valor maior que zero (ex.: 456,52).');return;}
+    if(req&&rv>v+0.004){avisoCampo(q('nRVal'),'O reembolso não pode ser maior que o valor do lançamento.');return;}
+    {const it0={id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked};yr(y).months[m].push(it0);
+      if(req){const rb={id:uid(),data:it0.data,desc:`${rq} – ${d}`,tipo:'Reembolso',cat:cats('Reembolso')[0]||'Reembolso',valor:Math.round(rv*100)/100,pago:false,fixo:it0.fixo,quem:rq,vinc:it0.id};it0.reemb=rb.id;yr(y).months[m].push(rb);}}
     yr(y).keep=true; touch(monthKey(y,m)); render();
-    if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nFixo').checked=false;q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
+    if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nFixo').checked=false;q('nReq').checked=false;q('nReqCampos').hidden=true;q('nRQuem').value='';q('nRVal').value='';q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
     fim(); showBanner(`"${d}" adicionado em ${MESL[m]}.`);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); q('nDesc').focus();
@@ -1104,11 +1228,11 @@ function viewMes(){
   </div>
   <div class="grid2">
     <section class="card">
-      <div class="row"><h2>Lançamentos de ${MESL[cur]}</h2></div>
+      <div class="row"><h2>Lançamentos de ${MESL[cur]}</h2>${itensReembolso(ano,cur).length?`<button class="lnk-reemb" type="button" data-reemb="1" title="Ver reembolsos do mês e gerar PDF">${ICO_REEMB}<span>Reembolsos</span></button>`:''}</div>
       <div class="addrow"><button class="btn addlanc" type="button" data-act="novoLanc"><span aria-hidden="true">+</span> Adicionar lançamento</button><button class="btn ghost addvoz" type="button" data-act="voz" title="Lançar falando">${ICO_MIC}<span>Falar</span></button></div>
       ${todos.length?barraFiltrosMes(todos,items.length):''}
       <div class="tbl" id="lanc"><table><thead><tr><th>Data</th><th>Descrição</th><th>Tipo · Categoria</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
-      <tbody>${rows||(fAtivo&&todos.length?`<tr><td colspan="6" class="note" style="padding:16px 6px">Nenhum lançamento com esses filtros.</td></tr>`:S.cc[cur].compras.length?'':`<tr><td colspan="6" class="note" style="padding:16px 6px">Nenhum lançamento em ${MESL[cur]} ainda.${prevHas?' Use "Copiar fixos" ao lado para trazer as contas do mês anterior.':''}</td></tr>`)}</tbody></table></div>
+      <tbody>${rows||(fAtivo&&todos.length?`<tr><td colspan="6" class="note" style="padding:16px 6px">${F.cat&&S.cc[cur].compras.some(x=>x.cat===F.cat)?`Nenhum lançamento direto em ${esc(F.cat)}. Veja abaixo as compras dos cartões.`:'Nenhum lançamento com esses filtros.'}</td></tr>`:S.cc[cur].compras.length?'':`<tr><td colspan="6" class="note" style="padding:16px 6px">Nenhum lançamento em ${MESL[cur]} ainda.${prevHas?' Use "Copiar fixos" ao lado para trazer as contas do mês anterior.':''}</td></tr>`)}</tbody></table></div>
       ${blocoFaturasMes()}
     </section>
     <aside style="display:flex;flex-direction:column;gap:16px">
@@ -1145,15 +1269,25 @@ function rosca(cl){
 }
 function nomeCartao(id){const c=CARTOES.find(x=>x.id===id);return c?c.nome:'Cartão removido';}
 function faturasDoMes(Yy,m){const c=Yy.cc[m];const g={};c.compras.forEach(x=>{(g[x.cartao]=g[x.cartao]||{id:x.cartao,total:0,n:0,sep:0});g[x.cartao].total+=Number(x.valor)||0;if(x.sep)g[x.cartao].sep+=Number(x.valor)||0;g[x.cartao].n++;});return Object.values(g).map(f=>({...f,pago:!!(c.faturas[f.id]||{}).pago,banco:(c.faturas[f.id]||{}).banco}));}
+const FAT_ABERTA=new Set();
+function comprasFatura(id){return S.cc[cur].compras.filter(x=>x.cartao===id).sort((a,b)=>(b.data||'').localeCompare(a.data||''));}
+function listaFatura(f){
+  return `<div class="fat-lista" id="fat-${esc(f.id)}">${f.itens.map(x=>`<div class="fat-item"><span class="fat-d">${x.data?fmtData(x.data).slice(0,5):''}</span><span class="fat-x"><span class="fat-desc">${esc(x.desc)}${x.total>1?` <span class="note">${x.parcela}/${x.total}</span>`:''}</span><span class="note">${esc(x.cat||'Sem categoria')}${x.terceiro?` · de ${esc(x.quem||'outra pessoa')}`:''}</span></span><span class="fat-v">${brl(x.valor)}</span></div>`).join('')}
+    <div class="note fat-rod">Compras que entram na fatura que vence em ${MESL[cur]}. Para editar, use "Ver compras".</div></div>`;
+}
 function blocoFaturasMes(){
   const fs0=faturasDoMes(S,cur), terc0=S.cc[cur].compras.filter(x=>x.terceiro), sep0=separadasNoMes(ano,cur);
   if(!fs0.length&&!sep0.length) return '';
   const gs={};sep0.forEach(x=>{const k=x.cartao+'|'+x._fy+'|'+x._fm;(gs[k]=gs[k]||{id:x.cartao,fy:x._fy,fm:x._fm,total:0,n:0});gs[k].total+=Number(x.valor)||0;gs[k].n++;});
   const seps=(!F.tipo||F.tipo==='Despesa')&&!F.cat&&sitOk(F.sit,true)?Object.values(gs).filter(g=>naFaixa(g.total,F.valor)):[];
-  const fs=(!F.tipo||F.tipo==='Despesa')&&!F.cat?fs0.filter(f=>naFaixa(f.total,F.valor)&&sitOk(F.sit,f.pago)):[];
+  const okTipo=!F.tipo||F.tipo==='Despesa';
+  /* sem filtro de categoria: a fatura inteira passa ou não pelo filtro; com categoria: entram só as compras daquela categoria */
+  const fs=!okTipo?[]:!F.cat?fs0.filter(f=>naFaixa(f.total,F.valor)&&sitOk(F.sit,f.pago)).map(f=>({...f,itens:comprasFatura(f.id)}))
+    :fs0.map(f=>({...f,itens:comprasFatura(f.id).filter(x=>x.cat===F.cat&&naFaixa(x.valor,F.valor)&&sitOk(F.sit,f.pago))})).filter(f=>f.itens.length);
   const terc=(!F.tipo||F.tipo==='entradas'||F.tipo==='Reembolso')&&!F.cat?terc0.filter(x=>naFaixa(x.valor,F.valor)&&sitOk(F.sit,!!x.recebido)):[];
   const manual=S.months[cur].some(x=>x.tipo==='Despesa'&&x.cat==='Cartão de crédito');
-  const linhasF=fs.map(f=>`<div class="ccrow"><div><b>Fatura ${esc(nomeCartao(f.id))}</b><div class="note">${f.n} ${f.n===1?'compra':'compras'} · Despesa · categorias de cada compra</div>${f.sep?`<button type="button" class="seplink" data-sepver="${esc(f.id)}" aria-haspopup="dialog">${ICO_COFRE} <span>${brl(f.sep)} já separados antes${f.total-f.sep>0.004?` · só ${brl(f.total-f.sep)} pesa neste mês`:' · não pesa neste mês'}</span></button>`:''}</div><div class="ccv">${brl(f.total)}</div><button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(f.id)}">${f.pago?'Pago':'A pagar'}</button><button class="chip" data-goto="cartoes">Ver compras</button></div>`).join('');
+  const linhasF=fs.map(f=>{const aberta=!!F.cat||FAT_ABERTA.has(f.id), parcial=!!F.cat, sub=f.itens.reduce((a,x)=>a+(Number(x.valor)||0),0);
+    return `<div class="ccrow ccfat${aberta?' aberta':''}"><div><button type="button" class="fat-tog" data-act="fatab" data-card="${esc(f.id)}" aria-expanded="${aberta}" aria-controls="fat-${esc(f.id)}"><span class="fat-seta" aria-hidden="true">▸</span><b>Fatura ${esc(nomeCartao(f.id))}</b></button><div class="note">${parcial?`<b class="fat-filt">${f.itens.length} de ${f.n} ${f.n===1?'compra':'compras'} · ${brl(sub)} de ${brl(f.total)}</b> em ${esc(F.cat)}`:`${f.n} ${f.n===1?'compra':'compras'} · Despesa · categorias de cada compra`}</div>${f.sep?`<button type="button" class="seplink" data-sepver="${esc(f.id)}" aria-haspopup="dialog">${ICO_COFRE} <span>${brl(f.sep)} já separados antes${f.total-f.sep>0.004?` · só ${brl(f.total-f.sep)} pesa neste mês`:' · não pesa neste mês'}</span></button>`:''}</div><div class="ccv">${brl(f.total)}</div><button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(f.id)}">${f.pago?'Pago':'A pagar'}</button><button class="chip" data-goto="cartoes">Ver compras</button></div>${aberta?listaFatura(f):''}`;}).join('');
   const linhasT=terc.length?(()=>{const tot=terc.reduce((a,x)=>a+(Number(x.valor)||0),0), rec=terc.filter(x=>x.recebido).reduce((a,x)=>a+(Number(x.valor)||0),0), falta=tot-rec;
     const pp={};terc.forEach(x=>{const q=x.quem||'Outra pessoa';pp[q]=(pp[q]||0)+(Number(x.valor)||0);});
     const nf=terc.filter(x=>!x.recebido).length;
@@ -1515,6 +1649,7 @@ V.addEventListener('click',e=>{
     const txt=x.total>1?`A compra <b>${esc(x.desc)}</b> e todas as suas <b>${n} parcelas</b> (${brl(tot)} no total) serão excluídas de todas as faturas.`:`A compra <b>${esc(x.desc)}</b> (${brl(x.valor)}${x.data?', '+fmtData(x.data):''}) será excluída da fatura.`;
     confirmar({titulo:x.total>1?'Excluir esta compra parcelada?':'Excluir esta compra?',texto:txt+' Isso não pode ser desfeito.',ok:'Excluir'}).then(sim=>{if(sim){apagarGrupo(x.grupo);render();}});return;}
   if(act==='difcc'){const v=Number(a.dataset.dif);if(v>0){S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:a.dataset.card,data:'',desc:'Diferença da fatura',cat:'Outros',valor:v,parcela:1,total:1,terceiro:false,quem:'',recebido:false});touch(ccKey(ano,cur));}render();return;}
+  if(act==='fatab'){const id=a.dataset.card; if(F.cat) return; FAT_ABERTA.has(id)?FAT_ABERTA.delete(id):FAT_ABERTA.add(id); render(); return;}
   if(act==='copiar'){
     const fixos=prevMonth().filter(ehFixo);
     const ja=new Set(S.months[cur].map(x=>x.desc.toLowerCase())); let nF=0,nA=0;
@@ -1535,8 +1670,9 @@ V.addEventListener('click',e=>{
   if(act==='pago'){const it=S.months[cur][+tr.dataset.i]; it.pago=!it.pago;}
   if(act==='edit'){janelaEditar(+tr.dataset.i);return;}
   if(act==='del'){const it=S.months[cur][+tr.dataset.i]; if(!it) return; const m=cur, y=ano;
-    confirmar({titulo:'Excluir este lançamento?',texto:`O lançamento <b>${esc(it.desc)}</b> (${brl(it.valor)}${it.data?', '+fmtData(it.data):''}) será excluído. Isso não pode ser desfeito.`,ok:'Excluir'})
-      .then(sim=>{if(!sim)return;const arr=yr(y).months[m],i=arr.indexOf(it);if(i>=0){arr.splice(i,1);touch(monthKey(y,m));}render();});
+    {const arr0=yr(y).months[m], vin=it.reemb?arr0.find(z=>z.id===it.reemb):null;
+    confirmar({titulo:'Excluir este lançamento?',texto:`O lançamento <b>${esc(it.desc)}</b> (${brl(it.valor)}${it.data?', '+fmtData(it.data):''}) será excluído.`+(vin?` O reembolso ligado a ele, <b>${esc(vin.desc)}</b> (${brl(vin.valor)}), também sai.`:'')+' Isso não pode ser desfeito.',ok:'Excluir'})
+      .then(sim=>{if(!sim)return;const arr=yr(y).months[m],i=arr.indexOf(it);if(i>=0){arr.splice(i,1);if(vin){const j=arr.indexOf(vin);if(j>=0)arr.splice(j,1);}touch(monthKey(y,m));}render();});}
     return;}
   touch(monthKey(ano,cur)); render();
 });
