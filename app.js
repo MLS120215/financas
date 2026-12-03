@@ -1166,7 +1166,9 @@ function barraCaminho(id,grupos,o,nVis,nTot,palavra){
 function barraFiltrosMes(todos,nVis){
   const cT=contar(todos,x=>[x.tipo].concat(ENTRADA.has(x.tipo)||x.tipo==='Vale (benefício)'?['entradas']:[])), cC=contar(todos,x=>x.cat), cS=contar(todos,x=>x.pago?'pago':'pend');
   const cV=new Map(FAIXAS.slice(1).map(([f])=>[f,todos.filter(x=>naFaixa(x.valor,f)).length]));
-  const cats=[...new Set(todos.map(x=>x.cat).filter(Boolean).concat(F.cat?[F.cat]:[]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  /* categorias das compras do cartão que entram na fatura do mês também aparecem (elas abrem dentro da fatura) */
+  const ccM=S.cc[cur].compras.filter(x=>x.cat); ccM.forEach(x=>cC.set(x.cat,(cC.get(x.cat)||0)+1));
+  const cats=[...new Set(todos.map(x=>x.cat).filter(Boolean).concat(ccM.map(x=>x.cat),F.cat?[F.cat]:[]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   return barraCaminho('mes',[
     {k:'tipo',t:'Tipo',todos:'Todos os tipos',opts:[['entradas','Entradas (todas)',cT.get('entradas')],...TIPOS.map(t=>[t,t,cT.get(t)])]},
     {k:'cat',t:'Categoria',todos:'Todas as categorias',opts:cats.map(c=>[c,c,cC.get(c)])},
