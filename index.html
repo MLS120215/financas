@@ -169,6 +169,9 @@ input[type=checkbox]:checked{background-color:var(--accent);border-color:var(--a
 input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cp-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;font:inherit;font-size:15px;color:var(--ink)}
 .form .cp-btn{font-size:14px}
+.catpick.vazia .cp-txt{color:var(--muted)}
+.catpick.erro .cp-btn{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 18%,transparent)}
+.cp-msg{color:var(--bad);font-size:12.5px;margin-top:5px}
 .cp-btn .cp-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-btn svg{width:16px;height:16px;color:var(--muted);flex:none;transition:transform .15s}
 .cp-btn[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -176,7 +179,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offse
 .cp-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:70;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.18);padding:6px;animation:mdIn .12s ease-out}
 .cp-lista{max-height:min(46vh,280px);overflow:auto;display:flex;flex-direction:column}
 .cp-opt{display:grid;grid-template-columns:minmax(0,1fr) 18px;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--ink);font:500 14px var(--body);text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer}
-.cp-opt span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-opt span:first-child{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 .cp-opt:hover,.cp-opt:focus-visible{background:var(--bg);outline:none}
 .cp-opt.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .cp-ck svg{width:16px;height:16px;color:var(--accent)}
@@ -300,6 +303,10 @@ html.tema-fade *{transition:background-color .35s,color .35s,border-color .35s!i
 .tags{display:flex;gap:6px;flex-wrap:wrap}
 .tag{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:12px}
 .tag button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 4px}
+.tag button[data-rencat],.tag button[data-delcat]{display:inline-grid;place-items:center;padding:2px 3px}
+.tag button[data-delcat]:hover{color:var(--bad)}
+.tag:not(:has(button)){padding-right:10px}
+.tag button:hover{color:var(--accent)}
 .ccbox{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
 .ccrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .ccrow:last-child{border-bottom:0}
@@ -573,6 +580,6 @@ html,body{overflow-x:clip}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

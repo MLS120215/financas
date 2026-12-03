@@ -47,9 +47,13 @@ const ccKey=(y,m)=>`y${y}m${pad(m)}cc`;
 function parseKey(k){let r=/^y(\d{4})m(\d\d)$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1};r=/^y(\d{4})m(\d\d)cc$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1,cc:true};r=/^y(\d{4})config$/.exec(k);if(r)return{y:+r[1],cfg:true};if(k==='settings')return{settings:true};if(k==='cartoes')return{cartoes:true};return null;}
 const PREVIEW=!!window.__PREVIEW;
 
-const SET_PADRAO={nome:'',cor:'floresta',tema:'sistema',ocultar:false,catsExtra:{},catsOcultas:{}};
+const SET_PADRAO={nome:'',cor:'floresta',tema:'sistema',ocultar:false,catsExtra:{},catsOcultas:{},catsRenomeadas:{}};
 function settings(){return Object.assign({},SET_PADRAO,(DOCS.settings||{}).data||{});}
-function cats(tipo){const s=settings();const base=(CATS_PADRAO[tipo]||[]).filter(c=>!(s.catsOcultas[tipo]||[]).includes(c));return base.concat((s.catsExtra[tipo]||[]).filter(c=>!base.includes(c)));}
+const CAT_FIM=new Set(['Outros','Outras entradas']);
+function ordCat(a,b){return (CAT_FIM.has(a)-CAT_FIM.has(b))||a.localeCompare(b,'pt-BR',{sensitivity:'base'});}
+function cats(tipo){const s=settings();const base=(CATS_PADRAO[tipo]||[]).filter(c=>!(s.catsOcultas[tipo]||[]).includes(c));return base.concat((s.catsExtra[tipo]||[]).filter(c=>!base.includes(c))).sort(ordCat);}
+/* categoria renomeada: o nome antigo aponta para o novo (usado no "Lançar falando") */
+function catAtual(tipo,c){const m=(settings().catsRenomeadas||{})[tipo]||{};let n=c,i=0;while(m[n]&&i++<10)n=m[n];return n;}
 
 /* anos em memória, montados a partir de DOCS */
 const Y={};
@@ -406,21 +410,23 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FP&&!document.query
 
 function catOpts(tipo,sel){const l=cats(tipo);return l.concat(sel&&!l.includes(sel)?[sel]:[]).map(c=>`<option ${c===sel?'selected':''}>${esc(c)}</option>`).join('');}
 /* ---------- seletor de categoria com o visual do app (lista própria + "Nova categoria") ---------- */
+const CAT_VAZIA='Escolha a categoria';
 function catPick(id,tipo,sel){
-  sel=sel||cats(tipo)[0]||'Outros';
-  return `<div class="catpick" data-tipo="${esc(tipo)}"><input type="hidden" id="${id}" value="${esc(sel)}">
-    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  if(sel!=='') sel=sel||cats(tipo)[0]||'Outros';
+  return `<div class="catpick${sel?'':' vazia'}" data-tipo="${esc(tipo)}"><input type="hidden" id="${id}" value="${esc(sel)}">
+    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel||CAT_VAZIA)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="cp-menu" role="listbox" hidden></div></div>`;
 }
 function tipoPick(id,sel){
-  return `<div class="catpick" data-kind="tipo"><input type="hidden" id="${id}" value="${esc(sel)}">
-    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  return `<div class="catpick${sel?'':' vazia'}" data-kind="tipo"><input type="hidden" id="${id}" value="${esc(sel)}">
+    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel||'Escolha o tipo')}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="cp-menu" role="listbox" hidden></div></div>`;
 }
 function cpMontar(box){
   if(box.dataset.kind==='tipo'){const atual=box.querySelector('input[type=hidden]').value;
     box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${TIPOS.map(c=>`<button type="button" class="cp-opt ${c===atual?'on':''}" role="option" aria-selected="${c===atual}" data-cp="${esc(c)}"><span>${esc(c)}</span><span class="cp-ck">${c===atual?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
   const tipo=box.dataset.tipo, atual=box.querySelector('input[type=hidden]').value, l=cats(tipo);
+  if(!tipo){box.querySelector('.cp-menu').innerHTML='<div class="cp-lista"><div class="note" style="padding:10px">Escolha o tipo primeiro: as categorias mudam conforme o tipo (despesa, renda…).</div></div>';return;}
   const lista=l.concat(atual&&!l.includes(atual)?[atual]:[]);
   box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${lista.map(c=>`<button type="button" class="cp-opt ${c===atual?'on':''}" role="option" aria-selected="${c===atual}" data-cp="${esc(c)}"><span>${esc(c)}</span><span class="cp-ck">${c===atual?ICO_OK:''}</span></button>`).join('')}</div>
     <div class="cp-nova"><button type="button" class="cp-addbtn">+ Nova categoria</button>
@@ -436,8 +442,11 @@ function cpPosicionar(box){
   l.style.maxHeight=Math.max(120,Math.min(280,esp))+'px';
 }
 function cpFechar(exceto){document.querySelectorAll('.catpick .cp-menu:not([hidden])').forEach(m=>{if(m.parentElement===exceto)return;m.hidden=true;m.parentElement.querySelector('.cp-btn').setAttribute('aria-expanded','false');});}
-function cpEscolher(box,c){const inp=box.querySelector('input[type=hidden]');inp.value=c;box.querySelector('.cp-txt').textContent=c;cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
-function setCatPick(id,tipo,sel){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(l[0]||'Outros');inp.value=v;box.querySelector('.cp-txt').textContent=v;}
+function cpEscolher(box,c){const inp=box.querySelector('input[type=hidden]');inp.value=c;box.querySelector('.cp-txt').textContent=c;box.classList.remove('vazia','erro');const em=box.querySelector('.cp-msg');if(em)em.remove();cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
+function setCatPick(id,tipo,sel,vazia){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(vazia?'':(l[0]||'Outros'));inp.value=v;box.querySelector('.cp-txt').textContent=v||CAT_VAZIA;box.classList.toggle('vazia',!v);}
+/* categoria obrigatória: avisa no próprio seletor */
+function faltaCat(id,msg){const inp=document.getElementById(id);if(!inp||inp.value)return false;const box=inp.closest('.catpick');box.classList.add('erro');
+  if(!box.querySelector('.cp-msg'))box.insertAdjacentHTML('beforeend',`<div class="cp-msg" role="alert">${msg||'Escolha uma categoria.'}</div>`);box.querySelector('.cp-btn').focus();return true;}
 function cpNova(box){
   const inp=box.querySelector('.cp-addin'), n=inp.value.trim(), tipo=box.dataset.tipo;
   if(!n){inp.focus();return;}
@@ -517,7 +526,7 @@ function janelaEditar(i){
       <label>Data<input class="field" type="date" id="eData" value="${dd}"></label>
       <label>Valor (R$)<input class="field" id="eVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(it.valor)}" placeholder="0,00" required></label>
       <div class="ed-lab">Tipo${tipoPick('eTipo',it.tipo)}</div>
-      <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat)}</div>
+      <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat||'')}</div>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${ENTRADA.has(it.tipo)?'Já recebido':'Já pago'}</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="eFixo" ${ehFixo(it)?'checked':''}> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
@@ -528,12 +537,13 @@ function janelaEditar(i){
   const q=id=>w.querySelector('#'+id);
   const avisoMove=()=>{const dt=q('eData').value,el=q('eMove');if(/^\d{4}-\d\d-\d\d$/.test(dt)&&dt.slice(0,7)!==`${y}-${pad(m)}`){const ny=+dt.slice(0,4),nm=+dt.slice(5,7)-1;el.textContent=`Ao salvar, este lançamento passa para ${MESL[nm]} de ${ny}.`;el.hidden=false;}else el.hidden=true;};
   q('eData').addEventListener('input',avisoMove); q('eData').addEventListener('change',avisoMove);
-  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c);q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('ePagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('eDesc').value.trim(), v=hide()&&!q('eVal').value?it.valor:parseBR(q('eVal').value), dt=q('eData').value;
     if(!d){avisoCampo(q('eDesc'),'Escreva uma descrição (ex.: Mercado).');return;}
     if(!(v>0)){avisoCampo(q('eVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
+    if(faltaCat('eCat')) return;
     if(dt&&!/^\d{4}-\d\d-\d\d$/.test(dt)){avisoCampo(q('eData'),'Escolha uma data válida no calendário.');return;}
     it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; if(dt) it.data=dt; else delete it.data;
     if(dt&&dt.slice(0,7)!==`${y}-${pad(m)}`){   // mudou de mês: o lançamento vai para a lista do outro mês
@@ -556,7 +566,7 @@ function janelaEditarCompra(id){
     <div class="sj-top"><div><h2 id="ecT">Editar compra</h2><div class="note">${esc(k.nome||'Cartão')} · ${x.data?fmtData(x.data):'sem data'}${parc?` · parcela ${x.parcela} de ${x.total}`:''}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
     <div class="ed-grid">
       <label class="ed-full">Descrição<input class="field" id="ecDesc" value="${esc(x.desc)}" required></label>
-      <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat)}</div>
+      <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat||'')}</div>
       <label>Valor${parc?' da parcela':''} (R$)<input class="field" id="ecVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(x.valor)}" placeholder="0,00" required></label>
       <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ecQuem" value="${esc(x.terceiro?(x.quem||''):'')}" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
       ${parc?'':`<label class="ed-full ed-chk"><input type="checkbox" id="ecAssin" ${x.assin?'checked':''}> <span>Assinatura (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>`}
@@ -572,6 +582,7 @@ function janelaEditarCompra(id){
     const d=q('ecDesc').value.trim(), v=hide()&&!q('ecVal').value?x.valor:parseBR(q('ecVal').value), c=q('ecCat').value;
     if(!d){avisoCampo(q('ecDesc'),'Escreva uma descrição (ex.: Mercado).');return;}
     if(!(v>0)){avisoCampo(q('ecVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
+    if(faltaCat('ecCat')) return;
     const keys=new Set([ccKey(y,m)]);
     const quem=q('ecQuem').value.trim(), terc=!!quem;
     cadaCompra((z,yy,mm)=>{if(z.grupo!==x.grupo)return; let mudou=false;
@@ -618,6 +629,52 @@ function janelaEditarCartao(id){
   document.addEventListener('keydown',tecla,true);
   document.body.appendChild(w); q('ekNome').focus();
 }
+const ICO_LIXO_MINI='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+const ICO_EDIT_MINI='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+/* onde a categoria aparece: lançamentos do mês (tipo da lista) e, se for de despesa, compras nos cartões */
+function usoCat(tipo,c){let n=0;for(const y in Y){Y[y].months.forEach(ms=>ms.forEach(x=>{if(x.tipo===tipo&&x.cat===c)n++;}));if(tipo==='Despesa')Y[y].cc.forEach(cc=>cc.compras.forEach(x=>{if(x.cat===c)n++;}));}return n;}
+function renomearCat(tipo,velho,novo){
+  const keys=new Set();
+  for(const y in Y){
+    Y[y].months.forEach((ms,m)=>ms.forEach(x=>{if(x.tipo===tipo&&x.cat===velho){if(!('fixo' in x))x.fixo=regraFixo(x);x.cat=novo;keys.add(monthKey(+y,m));}}));
+    if(tipo==='Despesa') Y[y].cc.forEach((cc,m)=>cc.compras.forEach(x=>{if(x.cat===velho){x.cat=novo;keys.add(ccKey(+y,m));}}));
+  }
+  const st=settings(), ex=JSON.parse(JSON.stringify(st.catsExtra||{})), oc=JSON.parse(JSON.stringify(st.catsOcultas||{})), rn=JSON.parse(JSON.stringify(st.catsRenomeadas||{}));
+  const jaExiste=cats(tipo).some(c=>c!==velho&&c===novo);
+  if((ex[tipo]||[]).includes(velho)) ex[tipo]=ex[tipo].filter(c=>c!==velho); else oc[tipo]=[...new Set([...(oc[tipo]||[]),velho])];
+  if(!jaExiste){ if((oc[tipo]||[]).includes(novo)) oc[tipo]=oc[tipo].filter(c=>c!==novo); else if(!(CATS_PADRAO[tipo]||[]).includes(novo)) ex[tipo]=[...(ex[tipo]||[]),novo]; }
+  rn[tipo]=Object.assign({},rn[tipo]||{},{[velho]:novo}); delete rn[tipo][novo];
+  setSetting({catsExtra:ex,catsOcultas:oc,catsRenomeadas:rn});
+  keys.forEach(k=>touch(k)); return keys.size;
+}
+function janelaRenomearCat(tipo,velho){
+  const n=usoCat(tipo,velho), ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
+  w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="rcT" novalidate>
+    <div class="sj-top"><div><h2 id="rcT">Renomear categoria</h2><div class="note">${tipo==='Despesa'?'Categoria de despesa':'Categoria de renda'}: ${esc(velho)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="ed-grid"><label class="ed-full">Novo nome<input class="field" id="rcNome" value="${esc(velho)}" maxlength="40" required></label></div>
+    <div class="note" id="rcNota"></div>
+    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn" id="rcOk">Renomear</button></div></form>`;
+  const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
+  const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
+  const q=i=>w.querySelector('#'+i);
+  const outra=v=>cats(tipo).find(c=>c!==velho&&c.toLowerCase()===v.toLowerCase());
+  const nota=()=>{const v=q('rcNome').value.trim(), o=v&&outra(v);
+    const uso=n?`${n===1?'1 lançamento ou compra usa':`${n} lançamentos e compras usam`} "${velho}", em todos os meses e anos.`:`Nenhum lançamento usa "${velho}" ainda.`;
+    q('rcNota').textContent=o?`Já existe a categoria "${o}". Ao salvar, as duas viram uma só: tudo o que está em "${velho}" passa para "${o}" e "${velho}" sai da lista. ${uso}`:`${uso}${n?' Todos passam para o novo nome.':''}`;
+    q('rcOk').textContent=o?'Juntar categorias':'Renomear';};
+  q('rcNome').addEventListener('input',nota); nota();
+  w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    let v=q('rcNome').value.trim().replace(/\s+/g,' ');
+    if(!v){avisoCampo(q('rcNome'),'Escreva o novo nome da categoria.');return;}
+    if(v===velho){fim();return;}
+    if(v==='Cartão de crédito'){avisoCampo(q('rcNome'),'Esse nome é reservado para as faturas lançadas inteiras.');return;}
+    const o=outra(v); if(o) v=o;
+    renomearCat(tipo,velho,v); fim(); render();
+    showBanner(o?`"${velho}" foi juntada com "${v}".`:`Categoria renomeada: "${velho}" agora é "${v}".`);});
+  document.addEventListener('keydown',tecla,true);
+  document.body.appendChild(w); q('rcNome').select();
+}
 /* janela com os reembolsos (compras de outras pessoas nos cartões) da fatura do mês */
 function janelaReembolsos(){
   const y=ano, m=cur, ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
@@ -652,8 +709,8 @@ function janelaNovo(){
       <label class="ed-full">Descrição<input class="field" id="nDesc" placeholder="Ex.: Mercado" required></label>
       <label>Valor (R$)<input class="field" id="nVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
       <label>Data<input class="field" type="date" id="nData" value="${isoDe(y,m,diaPadrao())}" min="${limMes().min}" max="${limMes().max}"></label>
-      <div class="ed-lab">Tipo${tipoPick('nTipo','Despesa')}</div>
-      <div class="ed-lab">Categoria${catPick('nCat','Despesa','Alimentação')}</div>
+      <div class="ed-lab">Tipo${tipoPick('nTipo','')}</div>
+      <div class="ed-lab">Categoria${catPick('nCat','','')}</div>
       <label class="ed-full ed-chk"><input type="checkbox" id="nPago" checked> <span id="nPagoT">Já pago</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="nFixo"> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
     </div>
@@ -662,12 +719,14 @@ function janelaNovo(){
   const q=i=>w.querySelector('#'+i);
   const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
-  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value);q('nPagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
+  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value,true);q('nPagoT').textContent=ENTRADA.has(t)?'Já recebido':'Já pago';});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('nDesc').value.trim(), v=parseBR(q('nVal').value), dt=q('nData').value;
     if(!d){avisoCampo(q('nDesc'),MSG_FALTA.aDesc);return;}
     if(!(v>0)){avisoCampo(q('nVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
+    if(faltaCat('nTipo','Escolha o tipo.')) return;
+    if(faltaCat('nCat')) return;
     yr(y).months[m].push({id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked});
     yr(y).keep=true; touch(monthKey(y,m)); render();
     if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nFixo').checked=false;q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
@@ -686,7 +745,7 @@ function janelaNovaCompra(cardId){
       <label class="ed-full">Descrição<input class="field" id="ncDesc" placeholder="Ex.: Mercado, Posto, Farmácia" required></label>
       <label>Valor total (R$)<input class="field" id="ncVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
       <label>Data da compra<input class="field" type="date" id="ncData" value="${hojeISO()}" required></label>
-      <div class="ed-lab">Categoria${catPick('ncCat','Despesa','Alimentação')}</div>
+      <div class="ed-lab">Categoria${catPick('ncCat','Despesa','')}</div>
       <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
       <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
       <label class="ed-full ed-chk" id="ncAssinBox"><input type="checkbox" id="ncAssin"> <span>Assinatura (repete todo mês) <span class="note">· Netflix, Google One, Spotify…</span></span></label>
@@ -712,6 +771,7 @@ function janelaNovaCompra(cardId){
     const card=cartaoSel(), desc=q('ncDesc').value.trim(), valor=parseBR(q('ncVal').value), data=q('ncData').value, quem=q('ncQuem').value.trim();
     if(!desc){avisoCampo(q('ncDesc'),MSG_FALTA.cfDesc);return;}
     if(!(valor>0)){avisoCampo(q('ncVal'),'Digite um valor maior que zero, só com números (ex.: 297,00).');return;}
+    if(faltaCat('ncCat')) return;
     if(!data){avisoCampo(q('ncData'),'Escolha a data da compra.');return;}
     const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked,assin:q('ncAssin').checked});
     render();
@@ -770,7 +830,8 @@ function catPorPalavra(tipo,txt){
   const lista=cats(tipo), t=txt.toLowerCase();
   const direta=lista.find(c=>c.length>3&&t.includes(c.toLowerCase())); if(direta) return direta;
   const tabela=tipo==='Renda'?RENDA_CAT:tipo==='Investimento'?INV_CAT:tipo==='Despesa'?CAT_PALAVRAS:[];
-  for(const [c,re] of tabela) if(re.test(t)&&lista.includes(c)) return c;
+  if(tipo==='Despesa'&&/ipva|licenciamento|multa|imposto|iptu|dpvat|detran/.test(t)){const mi=lista.find(c=>/multa|imposto|taxa/i.test(c)); if(mi) return mi;}
+  for(const [c0,re] of tabela){const c=catAtual(tipo,c0); if(re.test(t)&&lista.includes(c)) return c;}
   return tipo==='Renda'?(lista.includes('Outras entradas')?'Outras entradas':lista[0]):tipo==='Despesa'?(lista.includes('Outros')?'Outros':lista[0]):lista[0];
 }
 function dataFalada(t){
@@ -1309,7 +1370,7 @@ function chartPat(){ if(!window.Chart) return;
 function viewAjustes(){
   const s=settings(), on=syncOn(), A=AUTH||{};
   const catEdit=tp=>`<div><div class="note" style="margin-bottom:6px">${tp==='Despesa'?'Categorias de despesa':'Categorias de renda'}</div>
-    <div class="tags">${cats(tp).map(c=>`<span class="tag">${esc(c)}<button data-delcat="${esc(c)}" data-tipo="${tp}" aria-label="Remover ${esc(c)}">×</button></span>`).join('')}</div>
+    <div class="tags">${cats(tp).map(c=>`<span class="tag">${esc(c)}${c==='Cartão de crédito'?'':`<button data-rencat="${esc(c)}" data-tipo="${tp}" aria-label="Renomear ${esc(c)}" title="Renomear">${ICO_EDIT_MINI}</button>`}<button data-delcat="${esc(c)}" data-tipo="${tp}" aria-label="Excluir ${esc(c)}" title="Excluir">${ICO_LIXO_MINI}</button></span>`).join('')}</div>
     <form class="metaIn" data-addcat="${tp}" style="margin-top:8px"><input placeholder="Nova categoria" style="width:180px;text-align:left" aria-label="Nova categoria de ${tp}"><button class="btn ghost" type="submit">Adicionar</button></form></div>`;
   return `<div style="display:flex;flex-direction:column;gap:16px">
   <section class="card"><h2>Do seu jeito</h2>
@@ -1321,7 +1382,7 @@ function viewAjustes(){
     <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="stOcultar" ${s.ocultar?'checked':''}> Esconder valores ao abrir o app (o ícone de olho no topo faz o mesmo)</label>
   </section>
   <section class="card"><h2>Categorias</h2>${catEdit('Despesa')}${catEdit('Renda')}
-    <div class="note">Remover uma categoria só a tira das listas. Lançamentos antigos continuam com ela.</div></section>
+    <div class="note">O lápis renomeia a categoria em todos os lançamentos e compras, de todos os meses e anos. Para juntar duas categorias, renomeie uma com o nome da outra. A lixeira só tira a categoria das listas: lançamentos antigos continuam com ela.</div></section>
   <section class="card"><h2>Sua conta</h2>
     <div class="row"><div><b>${esc((PREVIEW?lsGet('previewEmail',''):(AUTH||{}).email)||'')}</b><div class="note">${PREVIEW?'Prévia: nada vai para a nuvem':LAST_SYNC?'Sincronizado entre seus aparelhos. Última vez: '+new Date(LAST_SYNC).toLocaleString('pt-BR'):'Ainda não sincronizou'}</div></div>
       <div class="chips"><button class="btn ghost" data-act="sync">Sincronizar agora</button><button class="btn danger" data-act="sair">Sair</button></div></div>
@@ -1409,10 +1470,13 @@ V.addEventListener('click',e=>{
   const gf=e.target.closest('[data-gofat]'); if(gf){const [fy,fm]=gf.dataset.gofat.split('-').map(Number);ano=fy;S=yr(fy);cur=fm;tab='cartoes';render();return;}
   const g=e.target.closest('[data-goto]'); if(g){tab=g.dataset.goto;render();return;}
   const cor=e.target.closest('[data-cor]'); if(cor){setSetting({cor:cor.dataset.cor});render();return;}
-  const dc=e.target.closest('[data-delcat]'); if(dc){const s=settings(),tp=dc.dataset.tipo,c=dc.dataset.delcat;
-    const ex=Object.assign({},s.catsExtra), oc=Object.assign({},s.catsOcultas);
-    if((ex[tp]||[]).includes(c)) ex[tp]=ex[tp].filter(x=>x!==c); else oc[tp]=[...(oc[tp]||[]),c];
-    setSetting({catsExtra:ex,catsOcultas:oc}); render(); return;}
+  const rc=e.target.closest('[data-rencat]'); if(rc){janelaRenomearCat(rc.dataset.tipo,rc.dataset.rencat);return;}
+  const dc=e.target.closest('[data-delcat]'); if(dc){const tp=dc.dataset.tipo,c=dc.dataset.delcat,n=usoCat(tp,c);
+    confirmar({titulo:'Excluir esta categoria?',texto:`A categoria <b>${esc(c)}</b> sai das listas de categorias.`+(n?` Os <b>${n} ${n===1?'lançamento que usa':'lançamentos e compras que usam'}</b> essa categoria não são apagados e continuam com ela.`:' Nenhum lançamento usa essa categoria.')+' Se precisar dela de novo, é só criar com o mesmo nome.',ok:'Excluir'}).then(sim=>{if(!sim)return;
+      const s=settings(), ex=Object.assign({},s.catsExtra), oc=Object.assign({},s.catsOcultas);
+      if((ex[tp]||[]).includes(c)) ex[tp]=ex[tp].filter(x=>x!==c); else oc[tp]=[...(oc[tp]||[]),c];
+      setSetting({catsExtra:ex,catsOcultas:oc}); render(); showBanner(`Categoria "${c}" excluída das listas.`);});
+    return;}
   const cs=e.target.closest('[data-ccsel]'); if(cs){CCSEL=cs.dataset.ccsel;FC.cat='';FC.valor='';FC.sit='';render();voltarAoTopo();return;}
   const ek=e.target.closest('[data-editcard]'); if(ek){janelaEditarCartao(ek.dataset.editcard);return;}
   const dk=e.target.closest('[data-delcard]'); if(dk){const id=dk.dataset.delcard,k=CARTOES.find(z=>z.id===id);if(!k)return;let n=0;cadaCompra(x=>{if(x.cartao===id)n++;});
