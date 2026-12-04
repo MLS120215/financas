@@ -733,7 +733,7 @@ function janelaRenomearCat(tipo,velho){
 const ICO_PDF='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9.5 15.5 12 18l2.5-2.5"/></svg>';
 /* ---------- PDF simples (sem bibliotecas): texto em Helvetica, páginas A4 ---------- */
 const PDF_LARG=(()=>{const w={};' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~'.split('').forEach((c,i)=>{w[c]=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584][i];});return w;})();
-function pdfTxtW(t,tam,neg){let w=0;for(const ch of t){const b=ch.normalize('NFD')[0];w+=PDF_LARG[b]||(ch==='–'?556:ch==='·'?278:556);}return w*tam/1000*(neg?1.06:1);}
+function pdfTxtW(t,tam,neg){let w=0;for(const ch of t){const b=ch.normalize('NFD')[0];w+=PDF_LARG[b]||(ch==='–'?556:ch==='·'||ch==='\u00a0'?278:556);}return w*tam/1000*(neg?1.06:1);}
 function pdfEsc(t){const m={'–':'\x96','—':'\x97','·':'\xb7','“':'\x93','”':'\x94','‘':'\x91','’':'\x92','…':'\x85','€':'\x80'};let o='';for(const ch of String(t)){let c=m[ch]||ch;if(c.charCodeAt(0)>255)c='?';if(c==='('||c===')'||c==='\\')c='\\'+c;o+=c;}return o;}
 function pdfCorta(t,tam,max,neg){if(pdfTxtW(t,tam,neg)<=max)return t;while(t.length>1&&pdfTxtW(t+'…',tam,neg)>max)t=t.slice(0,-1);return t.trimEnd()+'…';}
 function pdfMontar(paginas){/* paginas: array de strings de conteúdo */
@@ -777,9 +777,12 @@ function pdfReembolso(y,m,pessoa){
   xs.forEach(x=>{
     if(yy<150){rodape(pags.length+1);pags.push(c);cabec(false);}
     const d=x.data?fmtData(x.data):'—';
-    T(48,yy,d,10); T(110,yy,pdfCorta(x.desc,10,210,true),10,true); T(330,yy,pdfCorta(x.fonte==='cc'?x.origem:'Despesa do mês',10,130),10);
-    TD(470,yy,V(x.valor),10,true); T(485,yy,x.recebido?'Recebido':'A receber',9.5,false,x.recebido?'0.1 0.5 0.32':'0.62 0.42 0.05');
-    L(40,yy-9,555,yy-9); yy-=24;});
+    const vt=V(x.valor), maxO=470-pdfTxtW(vt,10,true)-12-330;
+    const og=(x.fonte==='cc'?x.origem:'Despesa do mês').split(' · '), og1=og[0], og2=og.slice(1).join(' · ');
+    T(48,yy,d,10); T(110,yy,pdfCorta(x.desc,10,210,true),10,true); T(330,yy,pdfCorta(og1,10,maxO),10);
+    if(og2) T(330,yy-11,pdfCorta(og2,8.5,maxO),8.5,false,'0.45 0.5 0.47');
+    TD(470,yy,vt,10,true); T(485,yy,x.recebido?'Recebido':'A receber',9.5,false,x.recebido?'0.1 0.5 0.32':'0.62 0.42 0.05');
+    const h=og2?11:0; L(40,yy-9-h,555,yy-9-h); yy-=24+h;});
   if(yy<170){rodape(pags.length+1);pags.push(c);cabec(false);yy=700;}
   yy-=8; RET(325,yy-70,230,82,'0.95 0.97 0.96');
   T(338,yy-8,'Total',10.5,false,'0.3 0.36 0.33'); TD(545,yy-8,V(tot),10.5,true);
