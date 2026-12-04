@@ -477,6 +477,8 @@ html,body{overflow-x:clip}
 .topo.preso .brand img{width:34px;height:34px}
 .topo.preso h1{font-size:20px}
 .brand img,.topo h1{transition:width .25s,height .25s,font-size .25s}
+.topo.sem-anim,.topo.sem-anim *{transition:none !important}
+html,body{overflow-anchor:none} /* sem ajuste automático de rolagem: o topo que encolhe não faz a tela pular (evita o vai e volta) */
 @media (max-width:640px){
   .topo{gap:12px}
   .topo.preso{gap:8px;padding-top:calc(8px + env(safe-area-inset-top))}
@@ -570,6 +572,8 @@ html,body{overflow-x:clip}
 .vz-parc[hidden],.vz-pago[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){.vz-mic.on{animation:none}}
 @media (max-width:640px){.addvoz span{display:none}.addvoz{padding:10px 12px}}
+.nreq{align-items:end}.nreq>.ed-full{align-self:start}
+.dica-reemb{display:flex;gap:8px;align-items:flex-start;background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4}.dica-reemb>span:first-child{font-weight:700;color:var(--warn)}
 </style>
 </head>
 <body>
@@ -606,6 +610,6 @@ html,body{overflow-x:clip}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

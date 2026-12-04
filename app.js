@@ -105,7 +105,21 @@ const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Mat
 /* "Já separei o dinheiro": a compra conta como despesa no mês em que foi feita (o dinheiro já saiu), e não pesa no mês da fatura */
 function anoDe(Yy){for(const k in Y)if(Y[k]===Yy)return +k;return ano;}
 function separadasNoMes(y,m){const pre=`${y}-${pad(m)}`,out=[];cadaCompra((x,yy,mm)=>{if(x.sep&&x.data&&x.data.slice(0,7)===pre)out.push({...x,_fy:yy,_fm:mm});});return out;}
-function ccItems(m,Yy){Yy=Yy||S;const c=Yy.cc[m];const out=[];separadasNoMes(anoDe(Yy),m).forEach(x=>out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:true,_cc:1,_sep:1}));c.compras.forEach(x=>{if(!x.sep)out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:!!(c.faturas[x.cartao]||{}).pago,_cc:1});if(x.terceiro)out.push({tipo:'Reembolso',cat:'Reembolso',valor:x.valor,pago:!!x.recebido,_cc:1});});return out;}
+/* quanto de uma compra no cartão volta como reembolso: a compra toda, ou só a parte informada (rv) */
+function infoReemb(quem,rv,tot,n){
+  if(hide()) return '';
+  const pc=n>1?` O reembolso é dividido entre as ${n} parcelas.`:'';
+  if(!(rv>0)) return tot>0?`${esc(quem)} vai pagar a <b>compra toda</b> (${brl(tot)}).${pc}`:`${esc(quem)} vai pagar a compra toda.${pc}`;
+  if(tot>0&&rv>tot+0.004) return `<span class="neg">O reembolso (${brl(rv)}) é maior que a compra (${brl(tot)}).</span>`;
+  if(tot>0&&rv>=tot-0.004) return `Esse é o valor da compra toda. Pode deixar o campo em branco.`;
+  return `<b>Reembolso parcial:</b> ${esc(quem)} paga ${brl(rv)}${tot>0?` e você fica com ${brl(tot-rv)}`:''}.${pc}`;
+}
+function vReemb(x){if(!x||!x.terceiro)return 0;const v=Number(x.valor)||0;return x.rv!=null?Math.min(Number(x.rv)||0,v):v;}
+/* divide o reembolso total entre as parcelas da compra, na mesma proporção dos valores */
+function repartirReemb(lista,total){const soma=lista.reduce((a,z)=>a+(Number(z.valor)||0),0);
+  if(!(total>0)||total>=soma-0.004){lista.forEach(z=>delete z.rv);return;}
+  let resto=Math.round(total*100);lista.forEach((z,i)=>{const c=i===lista.length-1?resto:Math.round((Number(z.valor)||0)/soma*total*100);z.rv=c/100;resto-=c;});}
+function ccItems(m,Yy){Yy=Yy||S;const c=Yy.cc[m];const out=[];separadasNoMes(anoDe(Yy),m).forEach(x=>out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:true,_cc:1,_sep:1}));c.compras.forEach(x=>{if(!x.sep)out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:!!(c.faturas[x.cartao]||{}).pago,_cc:1});if(x.terceiro)out.push({tipo:'Reembolso',cat:'Reembolso',valor:vReemb(x),pago:!!x.recebido,_cc:1});});return out;}
 function allItems(m,Yy){return (Yy||S).months[m].concat(ccItems(m,Yy));}
 function sum(m,fn,Yy){return allItems(m,Yy).reduce((a,x)=>a+(fn(x)?Number(x.valor)||0:0),0);}
 function calc(m,Yy){
@@ -582,6 +596,7 @@ function janelaEditar(i){
 function janelaEditarCompra(id){
   const y=ano, m=cur, x=yr(y).cc[m].compras.find(z=>z.id===id); if(!x) return;
   const k=CARTOES.find(z=>z.id===x.cartao)||{}, parc=x.total>1, podeSep=k.separa&&!parc;
+  const grp=[];cadaCompra(z=>{if(z.grupo===x.grupo)grp.push(z);}); const totG=grp.reduce((a,z)=>a+(Number(z.valor)||0),0), rvG=grp.reduce((a,z)=>a+vReemb(z),0), parcial=x.terceiro&&rvG<totG-0.004;
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="ecT" novalidate>
     <div class="sj-top"><div><h2 id="ecT">Editar compra</h2><div class="note">${esc(k.nome||'Cartão')} · ${x.data?fmtData(x.data):'sem data'}${parc?` · parcela ${x.parcela} de ${x.total}`:''}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
@@ -589,28 +604,46 @@ function janelaEditarCompra(id){
       <label class="ed-full">Descrição<input class="field" id="ecDesc" value="${esc(x.desc)}" required></label>
       <div class="ed-lab">Categoria${catPick('ecCat','Despesa',x.cat||'')}</div>
       <label>Valor${parc?' da parcela':''} (R$)<input class="field" id="ecVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(x.valor)}" placeholder="0,00" required></label>
-      <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ecQuem" value="${esc(x.terceiro?(x.quem||''):'')}" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      <label class="ed-full ed-chk"><input type="checkbox" id="ecReq" ${x.terceiro?'checked':''}> <span>Esta compra requer reembolso?</span></label>
+      <div class="ed-full ed-grid nreq" id="ecReqCampos" ${x.terceiro?'':'hidden'}>
+        <label>Quem vai te pagar?<input class="field" id="ecQuem" maxlength="40" value="${esc(x.terceiro?(x.quem||''):'')}" placeholder="Ex.: Vitória"></label>
+        <label>Valor do reembolso parcial<input class="field" id="ecRVal" inputmode="decimal" autocomplete="off" value="${parcial&&!hide()?fmtMoeda(rvG):''}" placeholder="vazio = compra toda"></label>
+        <div class="ed-full dica-reemb" role="note"><span aria-hidden="true">ⓘ</span><span>Só preencha o valor se o reembolso for <b>parcial</b>, ou seja, se a pessoa vai pagar só uma parte da compra (ex.: metade). Se ela vai pagar a compra toda, deixe em branco.</span></div>
+        <div class="ed-full note" id="ecRInfo"></div>
+      </div>
       ${parc?'':`<label class="ed-full ed-chk"><input type="checkbox" id="ecAssin" ${x.assin?'checked':''}> <span>Assinatura (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>`}
       ${podeSep?`<label class="ed-full ed-chk"><input type="checkbox" id="ecSep" ${x.sep?'checked':''}> Já separei o dinheiro desta compra</label>`:''}
     </div>
-    <div class="note">${parc?'A descrição, a categoria e a pessoa mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Com um nome em "De outra pessoa?", a compra vira reembolso a receber. Apague o nome para ela voltar a ser só sua. Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
+    <div class="note">${parc?'A descrição, a categoria e a pessoa mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Com "requer reembolso" marcado, a parte da pessoa vira reembolso a receber; desmarque para a compra voltar a ser só sua. Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
     <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
+  q('ecReq').addEventListener('change',()=>{q('ecReqCampos').hidden=!q('ecReq').checked;if(q('ecReq').checked&&!q('ecQuem').value)q('ecQuem').focus();});
+  q('ecRVal').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^\d.,]/g,'');});
+  const infoE=()=>{const quem=q('ecQuem').value.trim()||'A pessoa', rv=q('ecRVal').value.trim()?parseBR(q('ecRVal').value):0, tt=totG-(Number(x.valor)||0)+(q('ecVal').value.trim()?parseBR(q('ecVal').value):(Number(x.valor)||0));
+    q('ecRInfo').innerHTML=infoReemb(quem,rv,tt,parc?x.total:1);};
+  ['ecRVal','ecQuem','ecVal'].forEach(i=>q(i).addEventListener('input',infoE)); infoE();
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('ecDesc').value.trim(), v=hide()&&!q('ecVal').value?x.valor:parseBR(q('ecVal').value), c=q('ecCat').value;
     if(!d){avisoCampo(q('ecDesc'),'Escreva uma descrição (ex.: Mercado).');return;}
     if(!(v>0)){avisoCampo(q('ecVal'),'Digite um valor maior que zero, só com números (ex.: 18,50).');return;}
     if(faltaCat('ecCat')) return;
     const keys=new Set([ccKey(y,m)]);
-    const quem=q('ecQuem').value.trim(), terc=!!quem;
+    const req=q('ecReq').checked, quem=req?q('ecQuem').value.trim():'', terc=!!quem;
+    if(req&&!quem){avisoCampo(q('ecQuem'),'Escreva o nome de quem vai te pagar.');return;}
+    const rvT=req&&q('ecRVal').value.trim()?parseBR(q('ecRVal').value):(req&&hide()&&parcial?rvG:0), totNovo=totG-(Number(x.valor)||0)+v;
+    if(req&&q('ecRVal').value.trim()&&!(rvT>0)){avisoCampo(q('ecRVal'),'Digite um valor maior que zero (ex.: 150,00).');return;}
+    if(rvT>totNovo+0.004){avisoCampo(q('ecRVal'),'O reembolso não pode ser maior que o valor da compra.');return;}
     cadaCompra((z,yy,mm)=>{if(z.grupo!==x.grupo)return; let mudou=false;
       if(z.desc!==d||z.cat!==c){z.desc=d;z.cat=c;mudou=true;}
       if(!!z.terceiro!==terc||(terc&&z.quem!==quem)){ if(!terc||!z.terceiro) z.recebido=false; z.terceiro=terc; z.quem=terc?quem:''; mudou=true;}
       if(mudou) keys.add(ccKey(yy,mm));});
-    x.valor=v; if(!parc){if(q('ecAssin').checked)x.assin=true;else delete x.assin;} if(podeSep){if(q('ecSep').checked)x.sep=true;else delete x.sep;}
+    x.valor=v;
+    if(terc) repartirReemb(grp,rvT); else grp.forEach(z=>delete z.rv);
+    cadaCompra((z,yy,mm)=>{if(z.grupo===x.grupo)keys.add(ccKey(yy,mm));});
+    if(!parc){if(q('ecAssin').checked)x.assin=true;else delete x.assin;} if(podeSep){if(q('ecSep').checked)x.sep=true;else delete x.sep;}
     keys.forEach(touch); fim(); render();});
   document.addEventListener('keydown',tecla,true);
   document.body.appendChild(w); q('ecDesc').focus();
@@ -778,7 +811,7 @@ function pessoaReemb(x){
 /* tudo o que alguém tem a te devolver no mês: compras de outras pessoas nos cartões + reembolsos lançados no mês */
 function itensReembolso(y,m){
   const Yy=yr(y), o=[];
-  Yy.cc[m].compras.filter(x=>x.terceiro).forEach(x=>o.push({id:x.id,fonte:'cc',pessoa:x.quem||'Outra pessoa',desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),data:x.data||'',origem:'Cartão '+nomeCartao(x.cartao),valor:Number(x.valor)||0,recebido:!!x.recebido}));
+  Yy.cc[m].compras.filter(x=>x.terceiro).forEach(x=>o.push({id:x.id,fonte:'cc',pessoa:x.quem||'Outra pessoa',desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),data:x.data||'',origem:'Cartão '+nomeCartao(x.cartao)+(x.rv!=null&&vReemb(x)<(Number(x.valor)||0)-0.004?` · parte de ${brl(x.valor)}`:''),valor:vReemb(x),recebido:!!x.recebido}));
   Yy.months[m].filter(x=>x.tipo==='Reembolso').forEach(x=>o.push({id:x.id,fonte:'mes',pessoa:pessoaReemb(x),desc:x.desc,data:x.data||'',origem:'Lançado no mês',valor:Number(x.valor)||0,recebido:!!x.pago}));
   return o;
 }
@@ -872,7 +905,13 @@ function janelaNovaCompra(cardId){
       <label>Data da compra<input class="field" type="date" id="ncData" value="${hojeISO()}" required></label>
       <div class="ed-lab">Categoria${catPick('ncCat','Despesa','')}</div>
       <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
-      <label class="ed-full"><span>De outra pessoa? <span class="note">(opcional)</span></span><input class="field" id="ncQuem" placeholder="Nome, se a compra for de alguém que vai te pagar"></label>
+      <label class="ed-full ed-chk"><input type="checkbox" id="ncReq"> <span>Esta compra requer reembolso?</span></label>
+      <div class="ed-full ed-grid nreq" id="ncReqCampos" hidden>
+        <label>Quem vai te pagar?<input class="field" id="ncQuem" maxlength="40" placeholder="Ex.: Vitória"></label>
+        <label>Valor do reembolso parcial<input class="field" id="ncRVal" inputmode="decimal" autocomplete="off" placeholder="vazio = compra toda"></label>
+        <div class="ed-full dica-reemb" role="note"><span aria-hidden="true">ⓘ</span><span>Só preencha o valor se o reembolso for <b>parcial</b>, ou seja, se a pessoa vai pagar só uma parte da compra (ex.: metade). Se ela vai pagar a compra toda, deixe em branco.</span></div>
+        <div class="ed-full note" id="ncRInfo"></div>
+      </div>
       <label class="ed-full ed-chk" id="ncAssinBox"><input type="checkbox" id="ncAssin"> <span>Assinatura (repete todo mês) <span class="note">· Netflix, Google One, Spotify…</span></span></label>
       <label class="sepbox ed-full" for="ncSep" id="ncSepBox" hidden><input type="checkbox" id="ncSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
       <div class="note ed-full" id="ncPrev"></div>
@@ -881,27 +920,35 @@ function janelaNovaCompra(cardId){
     <label class="note ed-mais"><input type="checkbox" id="ncMais"> Continuar adicionando depois de salvar</label></form>`;
   const q=i=>w.querySelector('#'+i);
   const cartaoSel=()=>CARTOES.find(k=>k.id===(corEscolhida(w,'ncCartao')||sel));
-  const prev=()=>{const card=cartaoSel(), data=q('ncData').value, v=parseBR(q('ncVal').value), n=+q('ncParc').value||1, quem=q('ncQuem').value.trim();
+  q('ncReq').addEventListener('change',()=>{q('ncReqCampos').hidden=!q('ncReq').checked;if(q('ncReq').checked)q('ncQuem').focus();});
+  q('ncRVal').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^\d.,]/g,'');});
+  const infoN=()=>{const quem=q('ncQuem').value.trim()||'A pessoa', rv=q('ncRVal').value.trim()?parseBR(q('ncRVal').value):0, tt=parseBR(q('ncVal').value);
+    q('ncRInfo').innerHTML=infoReemb(quem,rv,tt,+q('ncParc').value||1);};
+  ['ncRVal','ncQuem','ncVal'].forEach(i=>q(i).addEventListener('input',infoN)); q('ncParc').addEventListener('change',infoN); infoN();
+  const prev=()=>{const card=cartaoSel(), data=q('ncData').value, v=parseBR(q('ncVal').value), n=+q('ncParc').value||1, quem=q('ncReq').checked?q('ncQuem').value.trim():'', rvp=q('ncRVal').value.trim()?parseBR(q('ncRVal').value):0;
     const ok=!!(card&&card.separa&&n===1); q('ncSepBox').hidden=!ok; if(!ok) q('ncSep').checked=false;
     q('ncAssinBox').hidden=n>1; if(n>1) q('ncAssin').checked=false;
     if(!card||!/^\d{4}-\d\d-\d\d$/.test(data)){q('ncPrev').textContent='';return;}
     const f=faturaDe(card,data);
-    q('ncPrev').textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} do ${card.nome} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · vira reembolso a receber de ${quem}`:'')+(q('ncAssin').checked?' · assinatura: entra nas próximas faturas pelo "Copiar fixos"':'')+(q('ncSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'');};
+    q('ncPrev').textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} do ${card.nome} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · ${rvp>0&&v&&rvp<v-0.004?`${quem} te devolve ${brl(rvp)}`:`vira reembolso a receber de ${quem}`}`:'')+(q('ncAssin').checked?' · assinatura: entra nas próximas faturas pelo "Copiar fixos"':'')+(q('ncSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'');};
   const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
   w.addEventListener('input',prev); w.addEventListener('change',prev);
   w.addEventListener('focusout',e=>{if(e.target.id==='ncVal'&&e.target.value){const n=parseBR(e.target.value);e.target.value=n?fmtMoeda(n):'';}});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
-    const card=cartaoSel(), desc=q('ncDesc').value.trim(), valor=parseBR(q('ncVal').value), data=q('ncData').value, quem=q('ncQuem').value.trim();
+    const card=cartaoSel(), desc=q('ncDesc').value.trim(), valor=parseBR(q('ncVal').value), data=q('ncData').value, req=q('ncReq').checked, quem=req?q('ncQuem').value.trim():'', rvT=req&&q('ncRVal').value.trim()?parseBR(q('ncRVal').value):0;
     if(!desc){avisoCampo(q('ncDesc'),MSG_FALTA.cfDesc);return;}
     if(!(valor>0)){avisoCampo(q('ncVal'),'Digite um valor maior que zero, só com números (ex.: 297,00).');return;}
     if(faltaCat('ncCat')) return;
     if(!data){avisoCampo(q('ncData'),'Escolha a data da compra.');return;}
-    const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked,assin:q('ncAssin').checked});
+    if(req&&!quem){avisoCampo(q('ncQuem'),'Escreva o nome de quem vai te pagar.');return;}
+    if(req&&q('ncRVal').value.trim()&&!(rvT>0)){avisoCampo(q('ncRVal'),'Digite um valor maior que zero (ex.: 150,00).');return;}
+    if(rvT>valor+0.004){avisoCampo(q('ncRVal'),'O reembolso não pode ser maior que o valor da compra.');return;}
+    const f=addCompra({cartao:card.id,data,desc,cat:q('ncCat').value,valor,n:+q('ncParc').value||1,terceiro:!!quem,quem,sep:q('ncSep').checked,assin:q('ncAssin').checked,rvTotal:rvT});
     render();
     const onde=f?` na fatura de ${MESL[f.m]}/${f.y} do ${card.nome}`:'';
-    if(q('ncMais').checked){q('ncDesc').value='';q('ncVal').value='';q('ncQuem').value='';q('ncAssin').checked=false;q('ncParc').value='1';prev();q('ncDesc').focus();showBanner(`"${desc}" lançada${onde}. Pode lançar a próxima.`);return;}
+    if(q('ncMais').checked){q('ncDesc').value='';q('ncVal').value='';q('ncQuem').value='';q('ncRVal').value='';q('ncReq').checked=false;q('ncReqCampos').hidden=true;q('ncAssin').checked=false;q('ncParc').value='1';prev();q('ncDesc').focus();showBanner(`"${desc}" lançada${onde}. Pode lançar a próxima.`);return;}
     fim(); showBanner(`"${desc}" lançada${onde}.`);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); prev(); q('ncDesc').focus();
@@ -1288,12 +1335,12 @@ function blocoFaturasMes(){
   /* sem filtro de categoria: a fatura inteira passa ou não pelo filtro; com categoria: entram só as compras daquela categoria */
   const fs=!okTipo?[]:!F.cat?fs0.filter(f=>naFaixa(f.total,F.valor)&&sitOk(F.sit,f.pago)).map(f=>({...f,itens:comprasFatura(f.id)}))
     :fs0.map(f=>({...f,itens:comprasFatura(f.id).filter(x=>x.cat===F.cat&&naFaixa(x.valor,F.valor)&&sitOk(F.sit,f.pago))})).filter(f=>f.itens.length);
-  const terc=(!F.tipo||F.tipo==='entradas'||F.tipo==='Reembolso')&&!F.cat?terc0.filter(x=>naFaixa(x.valor,F.valor)&&sitOk(F.sit,!!x.recebido)):[];
+  const terc=(!F.tipo||F.tipo==='entradas'||F.tipo==='Reembolso')&&!F.cat?terc0.filter(x=>naFaixa(vReemb(x),F.valor)&&sitOk(F.sit,!!x.recebido)):[];
   const manual=S.months[cur].some(x=>x.tipo==='Despesa'&&x.cat==='Cartão de crédito');
   const linhasF=fs.map(f=>{const aberta=!!F.cat||FAT_ABERTA.has(f.id), parcial=!!F.cat, sub=f.itens.reduce((a,x)=>a+(Number(x.valor)||0),0);
     return `<div class="ccrow ccfat${aberta?' aberta':''}"><div><button type="button" class="fat-tog" data-act="fatab" data-card="${esc(f.id)}" aria-expanded="${aberta}" aria-controls="fat-${esc(f.id)}"><span class="fat-seta" aria-hidden="true">▸</span><b>Fatura ${esc(nomeCartao(f.id))}</b></button><div class="note">${parcial?`<b class="fat-filt">${f.itens.length} de ${f.n} ${f.n===1?'compra':'compras'} · ${brl(sub)} de ${brl(f.total)}</b> em ${esc(F.cat)}`:`${f.n} ${f.n===1?'compra':'compras'} · Despesa · categorias de cada compra`}</div>${f.sep?`<button type="button" class="seplink" data-sepver="${esc(f.id)}" aria-haspopup="dialog">${ICO_COFRE} <span>${brl(f.sep)} já separados antes${f.total-f.sep>0.004?` · só ${brl(f.total-f.sep)} pesa neste mês`:' · não pesa neste mês'}</span></button>`:''}</div><div class="ccv">${brl(f.total)}</div><button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(f.id)}">${f.pago?'Pago':'A pagar'}</button><button class="chip" data-goto="cartoes">Ver compras</button></div>${aberta?listaFatura(f):''}`;}).join('');
-  const linhasT=terc.length?(()=>{const tot=terc.reduce((a,x)=>a+(Number(x.valor)||0),0), rec=terc.filter(x=>x.recebido).reduce((a,x)=>a+(Number(x.valor)||0),0), falta=tot-rec;
-    const pp={};terc.forEach(x=>{const q=x.quem||'Outra pessoa';pp[q]=(pp[q]||0)+(Number(x.valor)||0);});
+  const linhasT=terc.length?(()=>{const tot=terc.reduce((a,x)=>a+vReemb(x),0), rec=terc.filter(x=>x.recebido).reduce((a,x)=>a+vReemb(x),0), falta=tot-rec;
+    const pp={};terc.forEach(x=>{const q=x.quem||'Outra pessoa';pp[q]=(pp[q]||0)+vReemb(x);});
     const nf=terc.filter(x=>!x.recebido).length;
     return `<div class="ccrow"><div><b>Reembolsos dos cartões</b><div class="note">${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([q,v])=>`${esc(q)} ${brl(v)}`).join(' · ')}</div><button type="button" class="seplink rblink" data-reemb="1" aria-haspopup="dialog">${ICO_REEMB} <span>${terc.length} ${terc.length===1?'compra':'compras'} de outras pessoas · ${falta>0.004?`${brl(falta)} a receber`:'tudo recebido'}</span></button></div><div class="ccv">${brl(tot)}</div><span class="pill ${nf?'part':'ok'} sep-pill">${nf?`${nf} a receber`:'Recebido'}</span><button class="chip" data-reemb="1">Ver</button></div>`;})():'';
   const linhasS=seps.map(g=>`<div class="ccrow"><div><b>Separado para a fatura ${esc(nomeCartao(g.id))} – ${MESL[g.fm]}${g.fy!==ano?'/'+g.fy:''}</b><button type="button" class="seplink" data-sepmes="${esc(g.id)}|${g.fy}|${g.fm}" aria-haspopup="dialog">${ICO_COFRE} <span>${g.n} ${g.n===1?'compra separada':'compras separadas'} neste mês · já ${g.n===1?'conta':'contam'} nas categorias deste mês</span></button></div><div class="ccv">${brl(g.total)}</div><span class="pill ok sep-pill">${ICO_COFRE} Separado</span><button class="chip" data-gofat="${g.fy}-${g.fm}">Ver compras</button></div>`).join('');
@@ -1354,10 +1401,12 @@ function norm(y,m){return {y:y+Math.floor(m/12),m:((m%12)+12)%12};}
 /* Em qual fatura (mês de vencimento) cai uma compra: compra no dia do fechamento ou depois vai para a próxima */
 function faturaDe(card,iso){const y=+iso.slice(0,4),m=+iso.slice(5,7)-1,d=+iso.slice(8,10);const fecha=m+(d>=card.fecha?1:0);return norm(y,card.vence>card.fecha?fecha:fecha+1);}
 function parcelas(total,n){const cents=Math.round(total*100),base=Math.floor(cents/n),resto=cents-base*n;return Array.from({length:n},(_,i)=>(base+(i<resto?1:0))/100);}
-function addCompra({cartao,data,desc,cat,valor,n,terceiro,quem,sep,assin}){
+function addCompra({cartao,data,desc,cat,valor,n,terceiro,quem,sep,assin,rvTotal}){
   const card=CARTOES.find(c=>c.id===cartao); if(!card) return null;
   const f=faturaDe(card,data), grupo=uid(), vals=parcelas(valor,n), keys=new Set();
-  vals.forEach((v,i)=>{const t=norm(f.y,f.m+i);yr(t.y).cc[t.m].compras.push({id:uid(),grupo,cartao,data,desc,cat,valor:v,parcela:i+1,total:n,terceiro:!!terceiro,quem:terceiro?quem:'',recebido:false,...(sep&&n===1?{sep:true}:{}),...(assin&&n===1?{assin:true}:{})});keys.add(ccKey(t.y,t.m));});
+  const novas=[];
+  vals.forEach((v,i)=>{const t=norm(f.y,f.m+i);const c={id:uid(),grupo,cartao,data,desc,cat,valor:v,parcela:i+1,total:n,terceiro:!!terceiro,quem:terceiro?quem:'',recebido:false,...(sep&&n===1?{sep:true}:{}),...(assin&&n===1?{assin:true}:{})};novas.push(c);yr(t.y).cc[t.m].compras.push(c);keys.add(ccKey(t.y,t.m));});
+  if(terceiro&&rvTotal>0) repartirReemb(novas,rvTotal);
   keys.forEach(touch); return f;
 }
 function cadaCompra(fn){for(const y in Y){Y[y].cc.forEach((c,m)=>c.compras.forEach(x=>fn(x,+y,m,c)));}}
@@ -1393,7 +1442,7 @@ function viewCartoes(){
     const fat=c.faturas[k.id]||{}, banco=fat.banco, dif=banco!=null&&banco!==''?Math.round((Number(banco)-f.total)*100)/100:null;
     const venc=`${String(k.vence).padStart(2,'0')}/${pad(cur)}`;
     const rows=lista.map(x=>`<tr data-cc="${esc(x.id)}">
-      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span><div class="note">${[x.data?fmtData(x.data):'',x.total>1?`Parcela ${x.parcela} de ${x.total}`:'',x.terceiro?`de ${esc(x.quem||'outra pessoa')} (vira reembolso)`:''].filter(Boolean).join(' · ')}${k.separa&&x.total===1?` <button type="button" class="septog ${x.sep?'on':''}" data-act="sepcc" aria-pressed="${x.sep?'true':'false'}" title="${x.sep?'Clique se ainda não separou o dinheiro':'Clique se já separou o dinheiro desta compra'}">${ICO_COFRE} ${x.sep?'Separado':'Não separado'}</button>`:x.sep?` <span class="septog on">${ICO_COFRE} Separado</span>`:''}</div></td>
+      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span><div class="note">${[x.data?fmtData(x.data):'',x.total>1?`Parcela ${x.parcela} de ${x.total}`:'',x.terceiro?(vReemb(x)<(Number(x.valor)||0)-0.004?`${esc(x.quem||'outra pessoa')} te devolve ${brl(vReemb(x))} (reembolso parcial)`:`de ${esc(x.quem||'outra pessoa')} (vira reembolso)`):''].filter(Boolean).join(' · ')}${k.separa&&x.total===1?` <button type="button" class="septog ${x.sep?'on':''}" data-act="sepcc" aria-pressed="${x.sep?'true':'false'}" title="${x.sep?'Clique se ainda não separou o dinheiro':'Clique se já separou o dinheiro desta compra'}">${ICO_COFRE} ${x.sep?'Separado':'Não separado'}</button>`:x.sep?` <span class="septog on">${ICO_COFRE} Separado</span>`:''}</div></td>
       <td class="c-cat"><span class="c-cn">${esc(x.cat)}</span></td>
       <td class="num c-val">${brl(x.valor).replace('R$ ','')}</td>
       <td class="c-rec">${x.assin?'<span class="tag-rec" title="Repete todo mês: entra no &quot;Copiar fixos&quot;">assinatura</span>':''}</td>
@@ -1549,7 +1598,10 @@ function voltarAoTopo(){if(window.scrollY>0)window.scrollTo({top:0,behavior:'smo
 document.getElementById('months').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b){cur=+b.dataset.m;if(tab!=='mes'&&tab!=='cartoes')tab='mes';render();voltarAoTopo();}});
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){if(b.dataset.tab==='cartoes')CCSEL='';tab=b.dataset.tab;render();voltarAoTopo();}});
 (function(){const topo=document.getElementById('topo');if(!topo)return;let on=false;
-  const ver=()=>{const y=window.scrollY,p=on?y>4:y>60;if(p!==on){on=p;topo.classList.toggle('preso',p);}};
+  /* ao encolher, o topo ganha uma margem embaixo do mesmo tamanho que perdeu: a página não muda de altura e não fica "piscando" em páginas curtas */
+  let comp=0; const esp=document.createElement('div'); esp.setAttribute('aria-hidden','true'); esp.style.cssText='height:0;margin-top:0;flex:none'; topo.insertAdjacentElement('afterend',esp);
+  const alterna=p=>{const a=topo.offsetHeight;topo.classList.add('sem-anim');topo.classList.toggle('preso',p);const b=topo.offsetHeight;void topo.offsetWidth;topo.classList.remove('sem-anim');comp=p?Math.max(0,comp+a-b):0;esp.style.height=comp+'px';};
+  const ver=()=>{const y=window.scrollY,p=on?y>4:y>60;if(p!==on){on=p;alterna(p);}};
   window.addEventListener('scroll',ver,{passive:true});ver();})();
 document.getElementById('years').addEventListener('click',e=>{
   const b=e.target.closest('button[data-y]'); if(b){setAno(+b.dataset.y);return;}
@@ -1666,7 +1718,7 @@ V.addEventListener('click',e=>{
       S.months[cur].push(it); nF++;});
     const jaCC=new Set(S.cc[cur].compras.map(x=>x.cartao+'|'+x.desc.toLowerCase()));
     assinPrev().forEach(x=>{ const ch=x.cartao+'|'+x.desc.toLowerCase(); if(jaCC.has(ch)||!CARTOES.some(k=>k.id===x.cartao)) return; jaCC.add(ch);
-      S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:x.cartao,data:maisUmMes(x.data),desc:x.desc,cat:x.cat,valor:x.valor,parcela:1,total:1,terceiro:!!x.terceiro,quem:x.terceiro?(x.quem||''):'',recebido:false,assin:true}); nA++;});
+      S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:x.cartao,data:maisUmMes(x.data),desc:x.desc,cat:x.cat,valor:x.valor,parcela:1,total:1,terceiro:!!x.terceiro,quem:x.terceiro?(x.quem||''):'',recebido:false,assin:true,...(x.terceiro&&x.rv!=null?{rv:x.rv}:{})}); nA++;});
     if(nF) touch(monthKey(ano,cur)); if(nA) touch(ccKey(ano,cur)); render();
     showBanner(nF||nA?`Copiado de ${cur>0?MESL[cur-1]:'Dezembro'}: ${[nF?`${nF} ${nF===1?'conta fixa':'contas fixas'}`:'',nA?`${nA} ${nA===1?'assinatura':'assinaturas'} do cartão`:''].filter(Boolean).join(' e ')}.`:'Nada novo para copiar: os fixos e as assinaturas já estão neste mês.');
     return;
