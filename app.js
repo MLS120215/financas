@@ -173,6 +173,8 @@ let syncT=null, syncing=false, syncAgain=false;
 const online=()=>navigator.onLine!==false;
 function syncOn(){return !PREVIEW&&!!(AUTH&&AUTH.refresh_token);}
 function scheduleSync(){ if(!syncOn()){setStatus('','Neste aparelho');return;} setStatus('busy','Alterações a enviar'); clearTimeout(syncT); syncT=setTimeout(sync,1500); }
+/* endereço para onde os links dos e-mails (confirmar cadastro, nova senha) devem voltar: a própria página do app */
+function VOLTA_URL(){return location.origin+location.pathname.replace(/[^/]*$/,'');}
 async function api(path,opt={}){
   const r=await fetch(SB_URL+path,{...opt,headers:{apikey:SB_KEY,'Content-Type':'application/json',...(opt.headers||{})}});
   const txt=await r.text(); let j=null; try{j=txt?JSON.parse(txt):null;}catch(e){}
@@ -289,11 +291,11 @@ async function lgSubmit(){
       const j=await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password:p1})});
       await depoisDoLogin(j);
     }else if(m==='cadastro'){lgBusy(true,'Criando a conta…');
-      const j=await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password:p1})});
+      const j=await api('/auth/v1/signup?redirect_to='+encodeURIComponent(VOLTA_URL()),{method:'POST',body:JSON.stringify({email,password:p1})});
       if(j&&j.access_token){await depoisDoLogin(j);showBanner('Conta criada. Bem-vindo ao Meu Bolso!');}
       else{lgBusy(false);LOGIN_MODE='entrar';renderLogin(`Conta criada! Enviamos um link de confirmação para ${email}. Abra o e-mail, toque no link e depois entre aqui.`,'ok');}
     }else if(m==='esqueci'){lgBusy(true,'Enviando…');
-      await api('/auth/v1/recover',{method:'POST',body:JSON.stringify({email})});
+      await api('/auth/v1/recover?redirect_to='+encodeURIComponent(VOLTA_URL()),{method:'POST',body:JSON.stringify({email})});
       lgBusy(false,'Enviar link');lgMsg(`Pronto! Se existir uma conta com ${email}, você vai receber um link para criar uma senha nova. Confira também a caixa de spam.`,'ok');
     }else if(m==='nova'){lgBusy(true,'Salvando…');
       await api('/auth/v1/user',{method:'PUT',headers:{Authorization:'Bearer '+RECOVERY.access_token},body:JSON.stringify({password:p1})});
