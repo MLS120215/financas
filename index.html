@@ -574,6 +574,24 @@ html,body{overflow-anchor:none} /* sem ajuste automático de rolagem: o topo que
 @media (max-width:640px){.addvoz span{display:none}.addvoz{padding:10px 12px}}
 .nreq{align-items:end}.nreq>.ed-full{align-self:start}
 .dica-reemb{display:flex;gap:8px;align-items:flex-start;background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4}.dica-reemb>span:first-child{font-weight:700;color:var(--warn)}
+.kpi-saldo{border-color:var(--accent)}
+.th-ord{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;border-radius:4px;padding:2px 2px}
+.th-ord:hover{color:var(--ink)}.th-ord:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.th-ord.on{color:var(--accent)}
+.th-seta{font-size:10px;opacity:.55}.th-ord.on .th-seta{opacity:1}
+th.num .th-ord{flex-direction:row-reverse}
+.fbar-ord{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fbar-ord>.fbar{flex:1 1 auto}
+.ord-mob{display:none;align-items:center;gap:6px;flex:1 1 100%;flex-wrap:wrap}
+.ord-bt{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 13.5px var(--body);padding:6px 12px;border-radius:999px;cursor:pointer}.ord-bt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+@media (max-width:640px){.ord-mob{display:flex}}
+.fmdica{padding:2px 10px 6px}
+.fmmulti .fmlab{display:flex;align-items:center;gap:10px;min-width:0}
+.fmbox{flex:none;width:18px;height:18px;border:2px solid var(--line);border-radius:5px;display:inline-grid;place-items:center;background:var(--surface)}
+.fmmulti.on .fmbox{border-color:var(--accent);background:var(--accent)}
+.fmbox svg{width:12px;height:12px;color:#fff}
+.fmfoot{border-top:1px solid var(--line);padding:8px 10px 4px;display:flex;justify-content:flex-end}
+.fmfoot .btn{padding:7px 16px}
 </style>
 </head>
 <body>
@@ -610,6 +628,6 @@ html,body{overflow-anchor:none} /* sem ajuste automático de rolagem: o topo que
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
