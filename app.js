@@ -1318,7 +1318,7 @@ function viewMes(){
   return `<div style="display:flex;flex-direction:column;gap:16px">
   <div class="kpis">
     <div class="kpi"><span class="l kpi-top">Renda<button type="button" class="kpi-ver" data-act="verRenda" title="Mostrar só os lançamentos de renda e vale">${ICO_VER}<span>Ver</span></button></span><span class="v">${brl(c.renda+c.vale)}</span>${c.vale?`<span class="s">${brl0(c.renda)} em dinheiro</span><span class="s">${brl0(c.vale)} em vale</span>`:''}<span class="s">+ ${brl0(c.reemb)} de reembolsos</span></div>
-    <div class="kpi"><span class="l">Gasto real</span><span class="v">${brl(c.greal)}</span><span class="s">despesas menos reembolsos</span></div>
+    <div class="kpi"><span class="l kpi-top">Gasto real<button type="button" class="kpi-ver" data-act="verGasto" title="Mostrar só as despesas e os reembolsos (gasto real = despesas − reembolsos)">${ICO_VER}<span>Ver</span></button></span><span class="v">${brl(c.greal)}</span><span class="s">despesas menos reembolsos</span></div>
     <div class="kpi"><span class="l">Investido</span><span class="v">${brl(c.inv)}</span><span class="s">${pct(c.taxa)} da renda${c.vale?' em dinheiro':''}</span></div>
     <div class="kpi hl"><span class="l">Sobra do mês</span><span class="v ${c.sobra<0?'neg':'pos'}">${brl(c.sobra)}</span><span class="s">entradas − despesas − investimentos</span></div>
     ${kpiSaldo()}
@@ -1757,7 +1757,7 @@ V.addEventListener('click',e=>{
     const txt=x.total>1?`A compra <b>${esc(x.desc)}</b> e todas as suas <b>${n} parcelas</b> (${brl(tot)} no total) serão excluídas de todas as faturas.`:`A compra <b>${esc(x.desc)}</b> (${brl(x.valor)}${x.data?', '+fmtData(x.data):''}) será excluída da fatura.`;
     confirmar({titulo:x.total>1?'Excluir esta compra parcelada?':'Excluir esta compra?',texto:txt+' Isso não pode ser desfeito.',ok:'Excluir'}).then(sim=>{if(sim){apagarGrupo(x.grupo);render();}});return;}
   if(act==='difcc'){const v=Number(a.dataset.dif);if(v>0){S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:a.dataset.card,data:'',desc:'Diferença da fatura',cat:'Outros',valor:v,parcela:1,total:1,terceiro:false,quem:'',recebido:false});touch(ccKey(ano,cur));}render();return;}
-  if(act==='verRenda'){F={tipo:'Renda|Vale (benefício)',cat:'',valor:'',sit:''};render();const l=document.getElementById('lanc');if(l){const t=l.closest('section')||l, tp=document.querySelector('.topo'), off=(tp?tp.getBoundingClientRect().height:0)+12;window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}return;}
+  if(act==='verRenda'||act==='verGasto'){F={tipo:act==='verRenda'?'Renda|Vale (benefício)':'Despesa|Reembolso',cat:'',valor:'',sit:''};render();const l=document.getElementById('lanc');if(l){const t=l.closest('section')||l, tp=document.querySelector('.topo'), off=(tp?tp.getBoundingClientRect().height:0)+12;window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}return;}
   if(act==='fatab'){const id=a.dataset.card; if(F.cat) return; FAT_ABERTA.has(id)?FAT_ABERTA.delete(id):FAT_ABERTA.add(id); render(); return;}
   if(act==='copiar'){
     const fixos=prevMonth().filter(ehFixo);
