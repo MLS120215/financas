@@ -575,6 +575,7 @@ function janelaEditar(i){
       <div class="ed-lab">Tipo${tipoPick('eTipo',it.tipo)}</div>
       <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat||'')}</div>
       <label class="ed-full" id="eQuemBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>De quem? <span class="note">(quem vai te pagar · aparece no PDF de reembolsos)</span></span><input class="field" id="eQuem" maxlength="40" value="${esc(it.tipo==='Reembolso'?pessoaReemb(it):'')}" placeholder="Ex.: Vitória"></label>
+      <label class="ed-full" id="eDeBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>Reembolso de qual despesa? <span class="note">(para o Gasto real mostrar a sua parte)</span></span><select class="field" id="eDe"><option value="" ${!it.de?'selected':''}>Automático (pelo nome)</option>${yr(y).months[m].filter(z=>z.tipo==='Despesa').map(z=>`<option value="${esc(z.id)}" ${it.de===z.id?'selected':''}>${esc(z.desc)} · ${brl(z.valor)}</option>`).join('')}<option value="-" ${it.de==='-'?'selected':''}>Nenhuma</option></select></label>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${recebe(it.tipo)?'Já recebido':'Já pago'}</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="eFixo" ${ehFixo(it)?'checked':''}> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
@@ -591,7 +592,7 @@ function janelaEditar(i){
   const q=id=>w.querySelector('#'+id);
   const avisoMove=()=>{const dt=q('eData').value,el=q('eMove');if(/^\d{4}-\d\d-\d\d$/.test(dt)&&dt.slice(0,7)!==`${y}-${pad(m)}`){const ny=+dt.slice(0,4),nm=+dt.slice(5,7)-1;el.textContent=`Ao salvar, este lançamento passa para ${MESL[nm]} de ${ny}.`;el.hidden=false;}else el.hidden=true;};
   q('eData').addEventListener('input',avisoMove); q('eData').addEventListener('change',avisoMove);
-  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('eQuemBox').hidden=t!=='Reembolso';q('eReqBox').hidden=t!=='Despesa';q('eReqCampos').hidden=t!=='Despesa'||!q('eReq').checked;q('ePagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
+  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('eQuemBox').hidden=t!=='Reembolso';q('eDeBox').hidden=t!=='Reembolso';q('eReqBox').hidden=t!=='Despesa';q('eReqCampos').hidden=t!=='Despesa'||!q('eReq').checked;q('ePagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
   q('eReq').addEventListener('change',()=>{q('eReqCampos').hidden=!q('eReq').checked;if(q('eReq').checked&&!q('eRQuem').value)q('eRQuem').focus();});
   q('eRVal').addEventListener('input',e=>{const el=e.target;el.value=el.value.replace(/[^\d.,]/g,'');});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
@@ -605,7 +606,7 @@ function janelaEditar(i){
     if(req&&!rq){avisoCampo(q('eRQuem'),'Escreva o nome de quem vai te pagar.');return;}
     if(req&&!(rv>0)){avisoCampo(q('eRVal'),'Digite um valor maior que zero (ex.: 456,52).');return;}
     if(req&&rv>v+0.004){avisoCampo(q('eRVal'),'O reembolso não pode ser maior que o valor do lançamento.');return;}
-    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; {const qm=q('eQuem').value.trim(); if(it.tipo==='Reembolso'&&qm) it.quem=qm; else delete it.quem;} if(dt) it.data=dt; else delete it.data;
+    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; {const qm=q('eQuem').value.trim(); if(it.tipo==='Reembolso'&&qm) it.quem=qm; else delete it.quem; const de=q('eDe').value; if(it.tipo==='Reembolso'&&de) it.de=de; else delete it.de;} if(dt) it.data=dt; else delete it.data;
     /* reembolso ligado: cria, atualiza ou apaga */
     let rb=vin;
     if(req){ if(!rb){rb={id:uid(),tipo:'Reembolso',cat:cats('Reembolso')[0]||'Reembolso',pago:false,vinc:it.id};yr(y).months[m].push(rb);}
@@ -848,6 +849,119 @@ function itensReembolso(y,m){
   Yy.cc[m].compras.filter(x=>x.terceiro).forEach(x=>o.push({id:x.id,fonte:'cc',pessoa:x.quem||'Outra pessoa',desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),data:x.data||'',origem:'Cartão '+nomeCartao(x.cartao)+(x.rv!=null&&vReemb(x)<(Number(x.valor)||0)-0.004?` · parte de ${brl(x.valor)}`:''),valor:vReemb(x),recebido:!!x.recebido}));
   Yy.months[m].filter(x=>x.tipo==='Reembolso').forEach(x=>o.push({id:x.id,fonte:'mes',pessoa:pessoaReemb(x),desc:x.desc,data:x.data||'',origem:'Lançado no mês',valor:Number(x.valor)||0,recebido:!!x.pago}));
   return o;
+}
+/* ===== Gasto real item por item: cada despesa com o que outra pessoa devolve e "sua parte" ===== */
+const normDesc=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+/* liga os reembolsos da aba Mês às despesas do mesmo mês: pela ligação feita no app, pela escolha manual ("de") ou pelo nome */
+function ligarReembolsos(lista){
+  const desp=lista.filter(x=>x.tipo==='Despesa'), rems=lista.filter(x=>x.tipo==='Reembolso'), liga=new Map(), sobra=[];
+  const usa=(r,d)=>{liga.set(d.id,(liga.get(d.id)||[]).concat(r));};
+  rems.forEach(r=>{
+    if(r.de==='-'){sobra.push(r);return;}
+    let d=r.de?desp.find(z=>z.id===r.de):null;
+    if(!d&&r.vinc) d=desp.find(z=>z.id===r.vinc);
+    if(!d) d=desp.find(z=>z.reemb===r.id);
+    if(!d){ const partes=String(r.desc||'').split(/\s+[–-]\s+/); const alvo=normDesc(partes.length>1?partes.slice(1).join(' – '):'');
+      if(alvo){ const nd=z=>normDesc(z.desc), resta=z=>(Number(z.valor)||0)-(liga.get(z.id)||[]).reduce((a,q)=>a+(Number(q.valor)||0),0);
+        const cand=[...desp.filter(z=>nd(z)===alvo),...desp.filter(z=>nd(z)!==alvo&&nd(z).startsWith(alvo)),...desp.filter(z=>nd(z)!==alvo&&!nd(z).startsWith(alvo)&&alvo.startsWith(nd(z))&&nd(z).length>=4)];
+        d=cand.find(z=>resta(z)>=(Number(r.valor)||0)-0.004)||cand[0]; } }
+    d?usa(r,d):sobra.push(r);
+  });
+  return {liga,sobra};
+}
+function quemDe(r){return r.quem||String(r.desc||'').split(/\s+[–-]\s+/)[0]||'';}
+function gastoRealItens(y,m){
+  const Y=yr(y), L=Y.months[m]||[], c=Y.cc[m], out=[]; const {liga,sobra}=ligarReembolsos(L);
+  const nomeC=id=>{const k=CARTOES.find(z=>z.id===id);return k?k.nome:'Cartão';};
+  L.filter(x=>x.tipo==='Despesa').forEach(x=>{const rs=liga.get(x.id)||[], dev=rs.reduce((a,r)=>a+(Number(r.valor)||0),0);
+    out.push({desc:x.desc,cat:x.cat,orig:'Lançamento do mês'+(x.data?' · '+fmtData(x.data):''),valor:Number(x.valor)||0,dev,quem:[...new Set(rs.map(quemDe).filter(Boolean))].join(', '),pago:!!x.pago});});
+  c.compras.forEach(x=>{ if(x.sep) return; const dev=x.terceiro?vReemb(x):0;
+    out.push({desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),cat:x.cat,orig:nomeC(x.cartao)+(x.data?' · '+fmtData(x.data):''),valor:Number(x.valor)||0,dev,quem:dev?(x.quem||''):'',pago:!!(c.faturas[x.cartao]||{}).pago});});
+  separadasNoMes(y,m).forEach(x=>out.push({desc:x.desc,cat:x.cat,orig:nomeC(x.cartao)+' · dinheiro separado'+(x.data?' em '+fmtData(x.data):''),valor:Number(x.valor)||0,dev:0,quem:'',pago:true}));
+  /* reembolsos de compras separadas: a compra conta no mês em que foi separada, o reembolso no mês da fatura */
+  const extra=c.compras.filter(x=>x.sep&&x.terceiro).map(x=>({desc:'Reembolso de '+x.desc+' (compra separada)',valor:vReemb(x)}));
+  const soltos=sobra.map(r=>({desc:r.desc,valor:Number(r.valor)||0})).concat(extra);
+  out.forEach(o=>{o.sua=Math.round((o.valor-o.dev)*100)/100;});
+  return {itens:out,soltos};
+}
+function janelaGastoReal(){
+  const y=ano, m=cur, ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
+  const {itens,soltos}=gastoRealItens(y,m);
+  const tot=itens.reduce((a,x)=>a+x.valor,0), dev=itens.reduce((a,x)=>a+x.dev,0)+soltos.reduce((a,x)=>a+x.valor,0), sua=tot-dev;
+  const meus=itens.filter(x=>x.sua>0.004).sort((a,b)=>b.sua-a.sua), deles=itens.filter(x=>x.sua<=0.004).sort((a,b)=>b.valor-a.valor);
+  const linha=x=>`<li class="gr-li"><div class="gr-d"><b>${esc(x.desc)}</b><div class="note">${esc(x.cat||'')} · ${esc(x.orig)}${x.pago?'':' · <span class="gr-pend">a pagar</span>'}</div>
+      ${x.dev>0.004?`<div class="gr-conta note">${brl(x.valor)} − ${brl(x.dev)}${x.quem?' que '+esc(x.quem)+' paga':' de reembolso'}</div>`:''}</div>
+      <div class="gr-v"><b>${brl(x.sua)}</b>${x.dev>0.004?'<span class="note">sua parte</span>':''}</div></li>`;
+  w.innerHTML=`<div class="modal modal-lista gr-modal" role="dialog" aria-modal="true" aria-labelledby="grT">
+    <div class="sj-top"><div><h2 id="grT">Seu gasto real – ${MESL[m]}${y!==HOJE_ANO?'/'+y:''}</h2><div class="note">Cada despesa uma vez só, já sem o que outra pessoa te devolve. O maior gasto seu aparece primeiro.</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="gr-tot"><div><span>Despesas</span><b>${brl(tot)}</b></div><div><span>Devolvem a você</span><b>− ${brl(dev)}</b></div><div class="gr-sua"><span>Seu gasto real</span><b>${brl(sua)}</b></div></div>
+    <ul class="sj-lista gr-lista">${meus.map(linha).join('')||'<li class="note">Nenhum gasto seu neste mês.</li>'}</ul>
+    ${deles.length?`<details class="gr-deles"><summary><span>Pagos 100% por outra pessoa <span class="note">(${deles.length} ${deles.length>1?'itens':'item'})</span></span><b>${brl(deles.reduce((a,x)=>a+x.valor,0))}</b></summary><ul class="sj-lista gr-lista">${deles.map(linha).join('')}</ul></details>`:''}
+    ${soltos.length?`<details class="gr-deles"><summary><span>Reembolsos sem despesa ligada <span class="note">(descontados do total)</span></span><b>− ${brl(soltos.reduce((a,x)=>a+x.valor,0))}</b></summary><ul class="sj-lista gr-lista">${soltos.map(x=>`<li class="gr-li"><div class="gr-d"><b>${esc(x.desc)}</b><div class="note">Para ligar a uma despesa, abra este reembolso pelo lápis e escolha "Reembolso de qual despesa?".</div></div><div class="gr-v"><b>− ${brl(x.valor)}</b></div></li>`).join('')}</ul></details>`:''}
+    <div class="note">Inclui o que ainda está a pagar. Compras do cartão entram no mês da fatura; compras com dinheiro separado, no mês em que você separou.</div>
+    <div class="modal-bt gr-bt"><button class="btn ghost" data-grlista="1">Ver na lista</button><button class="btn ghost gr-pdf" data-grpdf="1">${ICO_PDF}<span>PDF</span></button><button class="btn" data-r="0">Fechar</button></div></div>`;
+  const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
+  const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
+  w.addEventListener('click',e=>{
+    if(e.target.closest('[data-grpdf]')){pdfGastoReal(y,m);return;}
+    if(e.target.closest('[data-grlista]')){fim();F={tipo:'Despesa|Reembolso',cat:'',valor:'',sit:''};render();const l=document.getElementById('lanc');if(l){const t=l.closest('section')||l,tp=document.querySelector('.topo'),off=(tp?tp.getBoundingClientRect().height:0)+12;window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:'smooth'});}return;}
+    if(e.target.closest('[data-r]')||e.target===w)fim();});
+  document.addEventListener('keydown',tecla,true);
+  document.body.appendChild(w); w.querySelector('.sj-x').focus();
+}
+function pdfGastoReal(y,m){
+  const {itens,soltos}=gastoRealItens(y,m);
+  const tot=itens.reduce((a,x)=>a+x.valor,0), dev=itens.reduce((a,x)=>a+x.dev,0)+soltos.reduce((a,x)=>a+x.valor,0), sua=tot-dev;
+  const meus=itens.filter(x=>x.sua>0.004).sort((a,b)=>b.sua-a.sua), deles=itens.filter(x=>x.sua<=0.004).sort((a,b)=>b.valor-a.valor);
+  const nome=(settings().nome||'').trim(), hoje=new Date(), hj=`${pad2(hoje.getDate())}/${pad2(hoje.getMonth()+1)}/${hoje.getFullYear()}`, mesTxt=`${MESL[m]} de ${y}`;
+  const V=n=>(n<0?'- ':'')+'R$ '+Math.abs(Number(n)).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const CINZA='0.45 0.5 0.47', SUAVE='0.3 0.36 0.33', VERDE='0.122 0.373 0.275';
+  const pags=[]; let c='', yy=0;
+  const T=(x,y0,t,tam,neg,cor)=>{c+=`BT ${cor||'0.08 0.14 0.11'} rg /${neg?'F2':'F1'} ${tam} Tf ${x.toFixed(1)} ${y0.toFixed(1)} Td (${pdfEsc(t)}) Tj ET\n`;};
+  const TD=(xd,y0,t,tam,neg,cor)=>T(xd-pdfTxtW(t,tam,neg),y0,t,tam,neg,cor);
+  const L=(x1,y1,x2,y2,cor,lw)=>{c+=`${cor||'0.85 0.88 0.86'} RG ${lw||0.6} w ${x1} ${y1} m ${x2} ${y2} l S\n`;};
+  const RET=(x,y0,w,h,cor)=>{c+=`${cor} rg ${x} ${y0} ${w} ${h} re f\n`;};
+  const XV=395, XD=475, XS=555;   /* colunas: valor, devolvem, sua parte (alinhadas à direita) */
+  const cabTab=()=>{RET(40,yy-6,515,22,'0.93 0.96 0.94');
+    T(48,yy+1,'DESCRIÇÃO',8.5,true,SUAVE); TD(XV,yy+1,'VALOR',8.5,true,SUAVE); TD(XD,yy+1,'DEVOLVEM',8.5,true,SUAVE); TD(XS-8,yy+1,'SUA PARTE',8.5,true,SUAVE); yy-=26;};
+  const cabec=(primeira)=>{c=''; RET(0,762,595,80,VERDE);
+    T(40,808,'Meu Bolso',20,true,'1 1 1'); T(40,788,'Gasto real do mês',11,false,'0.85 0.93 0.89'); TD(555,808,hj,10,false,'0.85 0.93 0.89');
+    yy=730;
+    if(primeira){T(40,yy,`Seu gasto real – ${mesTxt}`,18,true); yy-=22;
+      T(40,yy,`Cada despesa aparece uma vez só, já sem o que outra pessoa ${nome?'devolve a '+nome:'devolve'}.`,10.5,false,SUAVE); yy-=15;
+      T(40,yy,'Inclui o que ainda está a pagar. Compras do cartão entram no mês da fatura.',10.5,false,SUAVE); yy-=24;
+      /* resumo */
+      const bx=[[40,'Despesas',V(tot),false],[213,'Devolvem a você',V(-dev),false],[386,'Seu gasto real',V(sua),true]];
+      bx.forEach(([x,l,v,dest])=>{RET(x,yy-40,169,48,dest?'0.88 0.94 0.91':'0.95 0.97 0.96'); T(x+10,yy-8,l,9.5,false,SUAVE); T(x+10,yy-28,v,dest?14:12.5,true,dest?VERDE:undefined);});
+      yy-=66;}
+    cabTab();};
+  const rodape=(n)=>{L(40,52,555,52); T(40,38,'Gerado pelo app Meu Bolso',8.5,false,CINZA); TD(555,38,`Página ${n}`,8.5,false,CINZA);};
+  const quebra=(h)=>{if(yy-h<70){rodape(pags.length+1);pags.push(c);cabec(false);}};
+  const linha=x=>{quebra(34);
+    const sub=[x.cat,x.orig].filter(Boolean).join(' · ')+(x.pago?'':' · a pagar');
+    T(48,yy,pdfCorta(x.desc,10,XV-110-48,true),10,true); T(48,yy-12,pdfCorta(sub,8.5,XV-90-48),8.5,false,x.pago?CINZA:'0.62 0.42 0.05');
+    TD(XV,yy,V(x.valor),10); if(x.dev>0.004){TD(XD,yy,V(-x.dev),10,false,SUAVE); if(x.quem) TD(XD,yy-12,pdfCorta(x.quem,8.5,70),8.5,false,CINZA);}
+    TD(XS-8,yy,V(x.sua),10.5,true,x.sua>0.004?undefined:'0.1 0.5 0.32');
+    L(40,yy-19,555,yy-19); yy-=32;};
+  const secao=(t,v)=>{quebra(60); yy-=6; RET(40,yy-6,515,22,'0.97 0.98 0.97'); T(48,yy+1,t,10,true,VERDE); if(v!=null) TD(XS-8,yy+1,v,10,true,VERDE); yy-=28;};
+  cabec(true);
+  meus.forEach(linha);
+  if(deles.length){secao(`Pagos 100% por outra pessoa (${deles.length} ${deles.length>1?'itens':'item'})`,V(0)); deles.forEach(linha);}
+  if(soltos.length){secao('Reembolsos sem despesa ligada (descontados do total)',V(-soltos.reduce((a,x)=>a+x.valor,0)));
+    soltos.forEach(x=>{quebra(26); T(48,yy,pdfCorta(x.desc,10,XD-120,true),10,true); TD(XS-8,yy,V(-x.valor),10.5,true,SUAVE); L(40,yy-10,555,yy-10); yy-=24;});}
+  quebra(90); yy-=10; RET(325,yy-58,230,70,'0.95 0.97 0.96');
+  T(338,yy-8,'Despesas',10.5,false,SUAVE); TD(545,yy-8,V(tot),10.5,true);
+  T(338,yy-26,'Devolvem a você',10.5,false,SUAVE); TD(545,yy-26,V(-dev),10.5,true,SUAVE);
+  L(338,yy-36,545,yy-36,'0.8 0.85 0.82');
+  T(338,yy-52,'Seu gasto real',12,true); TD(545,yy-52,V(sua),13,true,VERDE);
+  T(40,yy-8,`${itens.length} despesas no mês`,10.5,false,SUAVE);
+  rodape(pags.length+1); pags.push(c);
+  const bytes=pdfMontar(pags), nomeArq=`Gasto real - ${MESL[m]} ${y}.pdf`.replace(/[\\/:*?"<>|]/g,'');
+  const arq=new File([bytes],nomeArq,{type:'application/pdf'});
+  const baixar=()=>{const u=URL.createObjectURL(arq),a=document.createElement('a');a.href=u;a.download=nomeArq;a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},30000);showBanner(`PDF "${nomeArq}" baixado.`);};
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[arq]})){
+    navigator.share({files:[arq],title:nomeArq,text:`Gasto real – ${mesTxt}: ${V(sua)}.`}).catch(e=>{if(e&&e.name!=='AbortError')baixar();});
+  } else baixar();
 }
 function janelaReembolsos(){
   const y=ano, m=cur, ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
@@ -1318,7 +1432,7 @@ function viewMes(){
   return `<div style="display:flex;flex-direction:column;gap:16px">
   <div class="kpis">
     <div class="kpi"><span class="l kpi-top">Renda<button type="button" class="kpi-ver" data-act="verRenda" title="Mostrar só os lançamentos de renda e vale">${ICO_VER}<span>Ver</span></button></span><span class="v">${brl(c.renda+c.vale)}</span>${c.vale?`<span class="s">${brl0(c.renda)} em dinheiro</span><span class="s">${brl0(c.vale)} em vale</span>`:''}<span class="s">+ ${brl0(c.reemb)} de reembolsos</span></div>
-    <div class="kpi"><span class="l kpi-top">Gasto real<button type="button" class="kpi-ver" data-act="verGasto" title="Mostrar só as despesas e os reembolsos (gasto real = despesas − reembolsos)">${ICO_VER}<span>Ver</span></button></span><span class="v">${brl(c.greal)}</span><span class="s">despesas menos reembolsos</span></div>
+    <div class="kpi"><span class="l kpi-top">Gasto real<button type="button" class="kpi-ver" data-act="verGasto" title="Ver o gasto real item por item: cada despesa com a sua parte, já sem o que te devolvem">${ICO_VER}<span>Ver</span></button></span><span class="v">${brl(c.greal)}</span><span class="s">despesas menos reembolsos</span></div>
     <div class="kpi"><span class="l">Investido</span><span class="v">${brl(c.inv)}</span><span class="s">${pct(c.taxa)} da renda${c.vale?' em dinheiro':''}</span></div>
     <div class="kpi hl"><span class="l">Sobra do mês</span><span class="v ${c.sobra<0?'neg':'pos'}">${brl(c.sobra)}</span><span class="s">entradas − despesas − investimentos</span></div>
     ${kpiSaldo()}
@@ -1757,7 +1871,8 @@ V.addEventListener('click',e=>{
     const txt=x.total>1?`A compra <b>${esc(x.desc)}</b> e todas as suas <b>${n} parcelas</b> (${brl(tot)} no total) serão excluídas de todas as faturas.`:`A compra <b>${esc(x.desc)}</b> (${brl(x.valor)}${x.data?', '+fmtData(x.data):''}) será excluída da fatura.`;
     confirmar({titulo:x.total>1?'Excluir esta compra parcelada?':'Excluir esta compra?',texto:txt+' Isso não pode ser desfeito.',ok:'Excluir'}).then(sim=>{if(sim){apagarGrupo(x.grupo);render();}});return;}
   if(act==='difcc'){const v=Number(a.dataset.dif);if(v>0){S.cc[cur].compras.push({id:uid(),grupo:uid(),cartao:a.dataset.card,data:'',desc:'Diferença da fatura',cat:'Outros',valor:v,parcela:1,total:1,terceiro:false,quem:'',recebido:false});touch(ccKey(ano,cur));}render();return;}
-  if(act==='verRenda'||act==='verGasto'){F={tipo:act==='verRenda'?'Renda|Vale (benefício)':'Despesa|Reembolso',cat:'',valor:'',sit:''};render();const l=document.getElementById('lanc');if(l){const t=l.closest('section')||l, tp=document.querySelector('.topo'), off=(tp?tp.getBoundingClientRect().height:0)+12;window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}return;}
+  if(act==='verGasto'){janelaGastoReal();return;}
+  if(act==='verRenda'){F={tipo:'Renda|Vale (benefício)',cat:'',valor:'',sit:''};render();const l=document.getElementById('lanc');if(l){const t=l.closest('section')||l, tp=document.querySelector('.topo'), off=(tp?tp.getBoundingClientRect().height:0)+12;window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}return;}
   if(act==='fatab'){const id=a.dataset.card; if(F.cat) return; FAT_ABERTA.has(id)?FAT_ABERTA.delete(id):FAT_ABERTA.add(id); render(); return;}
   if(act==='copiar'){
     const fixos=prevMonth().filter(ehFixo);
