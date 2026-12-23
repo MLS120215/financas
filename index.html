@@ -748,6 +748,49 @@ th.num .th-ord{flex-direction:row-reverse}
 .pj-pe{display:flex;justify-content:flex-end;gap:4px;padding:4px 12px 12px}
 .pj-pe button{border:0;background:none;color:var(--accent);font:600 15px var(--body);min-height:46px;padding:0 14px;border-radius:12px;cursor:pointer}
 .pj-pe button:hover{background:var(--accent-soft)}
+/* dourado como cor de impacto no celular: onde você está, títulos e detalhes do topo */
+:root{--imp-soft:#ffedb5;--imp-tx:#17382b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--imp-soft:#463a18;--imp-tx:#ffd166}}
+:root[data-theme="dark"]{--imp-soft:#463a18;--imp-tx:#ffd166}
+@media (max-width:899px){
+.barra button.on{background:var(--imp-soft);color:var(--imp-tx)}
+.folha .op i{background:var(--imp-soft);color:var(--imp-tx)}
+.per svg{color:var(--imp)}
+.logo-m{box-shadow:0 0 0 2px var(--imp)}
+.pj-grade button.on{background:var(--imp);color:var(--imp-ink)}
+.pj-grade button.hoje{border-color:var(--imp)}
+.rl-tudo i{background:var(--imp);color:var(--imp-ink)}
+.ord-bt.on{background:var(--imp-soft);border-color:var(--imp);color:var(--imp-tx)}
+.seg button.on{background:var(--imp-soft);color:var(--imp-tx)}
+#view .card h2{position:relative;padding-left:13px}
+#view .card h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:4px;border-radius:2px;background:var(--imp)}
+.kpis>.kpi-saldo{border-bottom:4px solid var(--imp)}
+body:not(.tem-saldo) .topo{border-bottom:4px solid var(--imp)}
+}
+/* cartões: letra escura nos claros, limite no desenho (celular) e paleta de cores */
+.ccard.claro{color:#17231e}.ccard.claro .cc-nome,.ccard.claro .cc-val{text-shadow:none}
+.ccard.claro .cc-st:not(.ok):not(.wa){background:rgba(0,0,0,.12)}
+.ccdot{box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.cc-num{display:contents}.cc-lim,.cc-uso{display:none}
+.corgrupo{font-size:12.5px;margin:10px 0 0}
+.ed-grid .corsua{display:inline-flex;flex-direction:row;align-items:center;gap:10px;position:relative;cursor:pointer;font-size:14px;color:var(--ink);font-weight:600;min-height:40px}
+.corsua [type=radio]{position:absolute;opacity:0;width:1px;height:1px}
+.corsua [type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.corsua span{width:34px;height:24px;border-radius:6px;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.corsua [type=radio]:checked+span{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.corsua:focus-within span{outline:2px solid var(--accent);outline-offset:4px}
+.ek-prev{position:sticky;top:0;z-index:5;background:var(--surface);margin:0 -4px;padding:8px 0 12px}
+.ek-prev .ccard{width:216px;padding:12px 14px;margin:0 auto;opacity:1;transform:none;cursor:default}.ek-prev .cc-val{font-size:20px}
+@media (max-width:899px){
+.cc-num{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;position:relative;z-index:1}
+.cc-lim{display:flex;text-align:right}.cc-lv{font:600 16px/1.5 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc-uso{display:flex;flex-direction:column;gap:5px;font-size:12px;position:relative;z-index:1}
+.cc-tr{height:5px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}.cc-tr i{display:block;height:100%;border-radius:3px;background:#fff}
+.claro .cc-tr{background:rgba(0,0,0,.14)}.claro .cc-tr i{background:#17231e}
+.corpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px}
+.corsw{min-height:40px;display:grid;place-items:center}.corsw span{width:38px;height:27px}
+.corpick:has(.corsua){display:block}
+}
 </style>
 </head>
 <body>
@@ -788,6 +831,6 @@ th.num .th-ord{flex-direction:row-reverse}
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

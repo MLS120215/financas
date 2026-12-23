@@ -500,9 +500,22 @@ document.addEventListener('keydown',e=>{
 },true);
 function tipoOpts(sel){return TIPOS.map(t=>`<option ${t===sel?'selected':''}>${t}</option>`).join('');}
 /* ---------- filtros e datas dos lançamentos ---------- */
-const CORES_CARTAO=[['roxo','Roxo','#7c3aed','#4c1d95'],['grafite','Grafite','#4b5563','#111827'],['azul','Azul','#2563eb','#1e3a8a'],['verde','Verde','#059669','#064e3b'],['petroleo','Azul-petróleo','#0e7490','#083344'],['laranja','Laranja','#f97316','#9a3412'],['vermelho','Vermelho','#dc2626','#7f1d1d'],['rosa','Rosa','#db2777','#831843'],['dourado','Dourado','#c99a2e','#6b4f12'],['prata','Prata','#a1a8b3','#4b5563'],['vinho','Vinho','#9f1239','#4c0519'],['oliva','Oliva','#65a30d','#365314']];
-function corCartao(k){const i=CARTOES.indexOf(k);return CORES_CARTAO.find(c=>c[0]===k.cor)||CORES_CARTAO[(i<0?0:i)%CORES_CARTAO.length];}
-function corPick(nome,sel){return `<div class="corpick" role="radiogroup" aria-label="Cor do cartão">${CORES_CARTAO.map(([id,nm,c1,c2])=>`<label class="corsw" title="${nm}" style="--c1:${c1};--c2:${c2}"><input type="radio" name="${nome}" value="${id}" ${id===sel?'checked':''} aria-label="${nm}"><span></span></label>`).join('')}</div>`;}
+const CORES_CARTAO=[['roxo','Roxo','#7c3aed','#4c1d95'],['grafite','Grafite','#4b5563','#111827'],['azul','Azul','#2563eb','#1e3a8a'],['verde','Verde','#059669','#064e3b'],['petroleo','Azul-petróleo','#0e7490','#083344'],['laranja','Laranja','#f97316','#9a3412'],['vermelho','Vermelho','#dc2626','#7f1d1d'],['rosa','Rosa','#db2777','#831843'],['dourado','Dourado','#c99a2e','#6b4f12'],['prata','Prata','#a1a8b3','#4b5563'],['vinho','Vinho','#9f1239','#4c0519'],['oliva','Oliva','#65a30d','#365314'],
+  ['preto','Preto','#2e2e33','#050506'],['marinho','Azul-marinho','#1e3a5f','#0b1526'],['indigo','Índigo','#4f46e5','#1e1b4b'],['ceu','Azul-céu','#0284c7','#0c4a6e'],['turquesa','Turquesa','#0d9488','#134e4a'],['musgo','Verde-musgo','#4d5d3a','#232b1a'],['magenta','Magenta','#c026d3','#701a75'],['coral','Coral','#f43f5e','#9f1239'],['terracota','Terracota','#c2633f','#6b2c17'],['cobre','Cobre','#b06c2c','#5c3413'],['marrom','Marrom','#7c4a2d','#2f1a0f'],['cinza','Cinza','#6b7280','#374151'],
+  ['branco','Branco','#ffffff','#d3dae1'],['champanhe','Champanhe','#f3e3c3','#cfae74'],['amarelo','Amarelo','#fde047','#eab308'],['pessego','Pêssego','#fdc896','#f98f3c'],['rosaclaro','Rosa-claro','#fbcfe8','#f07ab8'],['lilas','Lilás','#ddd0fe','#a184f5'],['azulclaro','Azul-claro','#bfe3fd','#5fb2ee'],['menta','Verde-menta','#a7f3d0','#34c991'],['limao','Verde-limão','#d9f99d','#93cf2c'],
+  ['pordosol','Pôr do sol','#ea580c','#be185d'],['aurora','Aurora','#059669','#1d4ed8'],['galaxia','Galáxia','#7c3aed','#0e7490'],['oceano','Oceano','#0891b2','#4338ca'],['neon','Neon','#db2777','#4f46e5'],['floresta','Floresta','#4d7c0f','#115e59']];
+const PALETAS=[['Fortes',0,24],['Claras',24,33],['Duas cores',33,39]];
+/* cor escolhida pela pessoa ('#rrggbb'): a segunda cor do degradê é a mesma, mais escura */
+const corPropria=h=>['#','Sua cor',h,'#'+[1,3,5].map(i=>Math.round(parseInt(h.slice(i,i+2),16)*.55).toString(16).padStart(2,'0')).join('')];
+/* cartão claro pede letra escura */
+function corClara([,,a,b]){const L=h=>[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)/255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);return L(a)*.6+L(b)*.4>.42;}
+function corCartao(k){if(/^#[0-9a-f]{6}$/i.test(k.cor||''))return corPropria(k.cor);const i=CARTOES.indexOf(k);return CORES_CARTAO.find(c=>c[0]===k.cor)||CORES_CARTAO[(i<0?0:i)%12];}
+function corPick(nome,sel,propria){
+  const um=([id,nm,c1,c2])=>`<label class="corsw" title="${nm}" style="--c1:${c1};--c2:${c2}"><input type="radio" name="${nome}" value="${id}" ${id===sel?'checked':''} aria-label="${nm}"><span></span></label>`;
+  const p=propria||'#1f5c46';
+  return `<div role="radiogroup" aria-label="Cor do cartão">${PALETAS.map(([t,a,b])=>`<div class="corgrupo">${t}</div><div class="corpick">${CORES_CARTAO.slice(a,b).map(um).join('')}</div>`).join('')}
+    <div class="corgrupo">Outra cor</div><div class="corpick"><label class="corsua" style="--c1:${p};--c2:${corPropria(p)[3]}"><input type="radio" name="${nome}" value="${p}" ${propria?'checked':''} aria-label="Sua cor"><span></span>Escolher a minha cor<input type="color" value="${p}" aria-label="Escolher a minha cor"></label></div></div>`;
+}
 function corEscolhida(raiz,nome){const r=raiz.querySelector(`input[name="${nome}"]:checked`);return r?r.value:null;}
 let CCSEL='';            // cartão aberto na aba Cartões ('' = tela com os desenhos)
 let CARDFORM=false;   // formulário de novo cartão aberto?
@@ -684,16 +697,17 @@ function janelaEditarCompra(id){
 }
 /* janela para editar um cartão: nome, fechamento, vencimento, limite e dinheiro separado */
 function janelaEditarCartao(id){
-  const novo=!id, k=novo?{nome:'',fecha:'',vence:'',limite:null,cor:CORES_CARTAO[CARTOES.length%CORES_CARTAO.length][0]}:CARTOES.find(z=>z.id===id); if(!k) return;
+  const novo=!id, k=novo?{nome:'',fecha:'',vence:'',limite:null,cor:CORES_CARTAO[CARTOES.length%12][0]}:CARTOES.find(z=>z.id===id); if(!k) return;
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="ekT" novalidate>
     <div class="sj-top"><div><h2 id="ekT">${novo?'Novo cartão':'Editar cartão'}</h2><div class="note">${novo?'Você vai precisar do dia em que a fatura fecha e do dia em que ela vence':esc(k.nome)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
     <div class="ed-grid">
+      <div class="ed-full ek-prev" id="ekPrev" aria-hidden="true"></div>
       <label class="ed-full">Nome<input class="field" id="ekNome" value="${esc(k.nome)}" placeholder="Ex.: Nubank" required></label>
       <label>Fecha dia<input class="field" id="ekFecha" type="number" inputmode="numeric" min="1" max="31" value="${k.fecha}" required></label>
       <label>Vence dia<input class="field" id="ekVence" type="number" inputmode="numeric" min="1" max="31" value="${k.vence}" required></label>
       <label class="ed-full">Limite do cartão (R$)<input class="field" id="ekLim" inputmode="decimal" autocomplete="off" value="${hide()||!k.limite?'':fmtMoeda(k.limite)}" placeholder="Opcional (ex.: 5.000,00)"></label>
-      <div class="ed-full form-lab">Cor do cartão${corPick('ekCor',corCartao(k)[0])}</div>
+      <div class="ed-full form-lab">Cor do cartão${corPick('ekCor',corCartao(k)[0],corCartao(k)[0]==='#'?k.cor:'')}</div>
       <label class="sepbox ed-full" for="ekSep"><input type="checkbox" id="ekSep" ${k.separa?'checked':''}><span><b>Separo o dinheiro na hora da compra</b><span class="note">Para cartões com cashback, pontos ou milhas. Liga a caixinha "Já separei o dinheiro desta compra" nas compras à vista deste cartão.</span></span></label>
     </div>
     ${novo?'':'<div class="note">Mudar o fechamento ou o vencimento vale para as próximas compras. As que já foram lançadas continuam nas faturas onde estão.</div>'}
@@ -701,6 +715,11 @@ function janelaEditarCartao(id){
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
+  /* desenho do cartão mudando enquanto a pessoa preenche */
+  const previa=()=>{const cor=corEscolhida(w,'ekCor'), cc=corCartao({cor}), lt=parseBR(q('ekLim').value), ve=+q('ekVence').value;
+    q('ekPrev').innerHTML=`<div class="ccard${corClara(cc)?' claro':''}" style="--c1:${cc[2]};--c2:${cc[3]}"><span class="cc-top"><span class="cc-nome">${esc(q('ekNome').value.trim()||'Nome do cartão')}</span><span class="cc-chip"></span></span><span class="cc-mid"><span class="cc-lbl">Limite</span><span class="cc-val">${lt?brl(lt):hide()&&k.limite?brl(k.limite):'Não informado'}</span></span><span class="cc-bot"><span>${ve>=1&&ve<=31?`Vence todo dia ${ve}`:'Vencimento'}</span></span></div>`;};
+  w.addEventListener('input',e=>{if(e.target.type==='color'){const l=e.target.closest('.corsua'),v=e.target.value,rd=l.querySelector('[type=radio]');rd.value=v;rd.checked=true;l.style.setProperty('--c1',v);l.style.setProperty('--c2',corPropria(v)[3]);}previa();});
+  w.addEventListener('change',previa); previa();
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const nome=q('ekNome').value.trim(), fe=+q('ekFecha').value, ve=+q('ekVence').value, lt=q('ekLim').value.trim();
@@ -1661,12 +1680,13 @@ function viewCartoes(){
   const cardOpts=CARTOES.map(k=>`<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join('');
   const fcAtivo=filtrosAtivos(FC);
   if(CCSEL&&!CARTOES.some(k=>k.id===CCSEL)) CCSEL='';
-  const desenho=(k,fixo)=>{const f=fs.find(z=>z.id===k.id)||{total:0,n:0,pago:false};const [,,c1,c2]=corCartao(k);const on=fixo||k.id===CCSEL;
+  const desenho=(k,fixo)=>{const f=fs.find(z=>z.id===k.id)||{total:0,n:0,pago:false};const cc=corCartao(k),[,,c1,c2]=cc, usado=k.limite?limiteUsado(k.id):0, livre=Math.round(((k.limite||0)-usado)*100)/100;
     const st=!f.n?'<span class="cc-st">Sem compras</span>':f.pago?'<span class="cc-st ok">Pago</span>':'<span class="cc-st wa">A pagar</span>';
     const tag=fixo?'div':'button';
-    return `<${tag} ${fixo?'':`type="button" data-ccsel="${esc(k.id)}" aria-label="Abrir o cartão ${esc(k.nome)}"`} class="ccard${fixo?' grande':''}" style="--c1:${c1};--c2:${c2}">
+    return `<${tag} ${fixo?'':`type="button" data-ccsel="${esc(k.id)}" aria-label="Abrir o cartão ${esc(k.nome)}"`} class="ccard${fixo?' grande':''}${corClara(cc)?' claro':''}" style="--c1:${c1};--c2:${c2}">
       <span class="cc-top"><span class="cc-nome">${esc(k.nome)}</span><span class="cc-chip" aria-hidden="true"></span></span>
-      <span class="cc-mid"><span class="cc-lbl">Fatura de ${MESL[cur]}</span><span class="cc-val">${brl(f.total)}</span></span>
+      <span class="cc-num"><span class="cc-mid"><span class="cc-lbl">Fatura de ${MESL[cur]}</span><span class="cc-val">${brl(f.total)}</span></span><span class="cc-mid cc-lim"><span class="cc-lbl">Limite</span><span class="cc-lv">${k.limite?brl(k.limite):'Não informado'}</span></span></span>
+      ${k.limite?`<span class="cc-uso"><span class="cc-tr"><i style="width:${Math.max(0,Math.min(100,usado/k.limite*100))}%"></i></span><span>${livre<0?`Passou ${brl(-livre)} do limite`:`Disponível ${brl(livre)}`}</span></span>`:''}
       <span class="cc-bot"><span>Vence ${String(k.vence).padStart(2,'0')}/${pad(cur)}</span>${st}</span></${tag}>`;};
   const blocoCartao=k=>{
     if(k.id!==CCSEL) return '';
@@ -1800,7 +1820,7 @@ function viewAjustes(){
       <label for="stTema">Tema<select class="field" id="stTema">${[['sistema','Igual ao aparelho'],['claro','Claro'],['escuro','Escuro']].map(([k,l])=>`<option value="${k}" ${s.tema===k?'selected':''}>${l}</option>`).join('')}</select></label>
     </div>
     <div><div class="note" style="margin-bottom:6px">Cor do app</div><div class="swatches">${Object.entries(CORES).map(([k,c])=>`<button class="sw ${s.cor===k?'on':''}" data-cor="${k}" title="${c.nome}" aria-label="${c.nome}" style="background:${c.l[0]}"></button>`).join('')}</div></div>
-    <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="stOcultar" ${s.ocultar?'checked':''}> Esconder valores ao abrir o app (o ícone de olho no topo faz o mesmo)</label>
+    <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="stOcultar" ${s.ocultar?'checked':''}> Esconder valores ao abrir o app (${noCelular()?'o menu das 3 barrinhas':'o ícone de olho no topo'} faz o mesmo)</label>
   </section>
   <section class="card"><h2>Categorias</h2>${catEdit('Despesa')}${catEdit('Renda')}
     <div class="note">O lápis renomeia a categoria em todos os lançamentos e compras, de todos os meses e anos. Para juntar duas categorias, renomeie uma com o nome da outra. A lixeira só tira a categoria das listas: lançamentos antigos continuam com ela.</div></section>
