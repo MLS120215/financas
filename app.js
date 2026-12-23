@@ -45,7 +45,7 @@ const pad=m=>String(m+1).padStart(2,'0');
 const monthKey=(y,m)=>`y${y}m${pad(m)}`;
 const cfgKey=y=>`y${y}config`;
 const ccKey=(y,m)=>`y${y}m${pad(m)}cc`;
-function parseKey(k){let r=/^y(\d{4})m(\d\d)$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1};r=/^y(\d{4})m(\d\d)cc$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1,cc:true};r=/^y(\d{4})config$/.exec(k);if(r)return{y:+r[1],cfg:true};if(k==='settings')return{settings:true};if(k==='cartoes')return{cartoes:true};return null;}
+function parseKey(k){let r=/^y(\d{4})m(\d\d)$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1};r=/^y(\d{4})m(\d\d)cc$/.exec(k);if(r)return{y:+r[1],m:+r[2]-1,cc:true};r=/^y(\d{4})config$/.exec(k);if(r)return{y:+r[1],cfg:true};if(k==='settings')return{settings:true};if(k==='cartoes')return{cartoes:true};if(k==='metas')return{metas:true};return null;}
 const PREVIEW=!!window.__PREVIEW;
 
 const SET_PADRAO={nome:'',cor:'floresta',tema:'sistema',ocultar:false,catsExtra:{},catsOcultas:{},catsRenomeadas:{}};
@@ -58,14 +58,15 @@ function catAtual(tipo,c){const m=(settings().catsRenomeadas||{})[tipo]||{};let 
 
 /* anos em memória, montados a partir de DOCS */
 const Y={};
-let CARTOES=[];
+let CARTOES=[], METAS=[];
 function emptyCC(){return {compras:[],faturas:{}};}
 function emptyYear(y){const p=Y[y-1]||Y[y+1];return {cc:Array.from({length:12},emptyCC),months:Array.from({length:12},()=>[]),config:{meta:p?Number(p.config.meta)||0:0,plan:Array(12).fill(0),bancos:p?[...p.config.bancos]:[],patrimonio:{}},keep:false};}
 function yr(y){return Y[y]||(Y[y]=emptyYear(y));}
 function hydrate(){
   for(const k in Y) delete Y[k];
   CARTOES=((DOCS.cartoes||{}).data||{}).lista||[];
-  for(const k in DOCS){const p=parseKey(k);if(!p||p.settings||p.cartoes)continue;const Yy=yr(p.y),d=DOCS[k].data||{};
+  METAS=((DOCS.metas||{}).data||{}).lista||[];
+  for(const k in DOCS){const p=parseKey(k);if(!p||p.settings||p.cartoes||p.metas)continue;const Yy=yr(p.y),d=DOCS[k].data||{};
     if(p.cc){Yy.cc[p.m]={compras:Array.isArray(d.compras)?d.compras:[],faturas:d.faturas||{}};}
     else if(p.cfg){Yy.config={meta:Number(d.meta)||0,plan:d.plan||Array(12).fill(0),bancos:d.bancos||[],patrimonio:d.patrimonio||{}};Yy.keep=true;}
     else Yy.months[p.m]=Array.isArray(d.items)?d.items:[];}
@@ -78,6 +79,7 @@ function touch(k){
   const p=parseKey(k); let data;
   if(p.settings) data=(DOCS.settings||{}).data||{};
   else if(p.cartoes) data={lista:CARTOES};
+  else if(p.metas) data={lista:METAS};
   else if(p.cc){const c=yr(p.y).cc[p.m]; data={ano:p.y,mes:p.m+1,compras:c.compras,faturas:c.faturas};}
   else{const Yy=yr(p.y); data=p.cfg?Yy.config:{ano:p.y,mes:p.m+1,items:Yy.months[p.m]};}
   DOCS[k]={data:JSON.parse(JSON.stringify(data)),t:Date.now(),dirty:true};
@@ -334,7 +336,7 @@ async function sair(forcar){
     try{await sync();}catch(e){}
     if(Object.values(DOCS).some(d=>d.dirty)){
       const box=document.getElementById('confSair');
-      if(box) box.innerHTML='<div>Algumas alterações ainda não foram para a nuvem (sem internet?). Se sair agora, elas se perdem.</div><div class="chips" style="margin-top:8px"><button class="btn" data-act="sairSim">Tentar de novo</button><button class="btn danger" data-act="sairForce">Sair mesmo assim</button><button class="btn ghost" data-act="sairNao">Cancelar</button></div>';
+      if(box) box.innerHTML='<div>Algumas alterações ainda não foram para a nuvem (sem internet?). Se sair agora, elas se perdem.</div><div class="chips" style="margin-top:8px"><button class="btn" data-act="sairSim">Tentar de novo</button><button class="btn danger" data-act="sairForce">Sair mesmo assim</button><button class="btn cancela" data-act="sairNao">Cancelar</button></div>';
       return;
     }
   }
@@ -416,12 +418,13 @@ function render(){
   renderHeader();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
   moverIndicador();
-  document.getElementById('years').classList.toggle('hidden',tab==='ajustes');
+  document.getElementById('years').classList.toggle('hidden',tab==='ajustes'||semPeriodo());
   Object.values(charts).forEach(c=>c.destroy()); charts={};
   const v=document.getElementById('view');
   v.innerHTML= tab==='mes'?viewMes(): tab==='cartoes'?viewCartoes(): tab==='ano'?viewAno(): tab==='metas'?viewMetas(): tab==='pat'?viewPat(): viewAjustes();
   if(tab==='cartoes') previewCompra();
-  const chave=tab+'|'+ano+'|'+cur;
+  document.body.classList.toggle('sem-per',semPeriodo());
+  const chave=tab+'|'+ano+'|'+cur+(tab==='metas'?METAV+METASEL:'');
   /* animação só ao trocar de aba ou de mês; depois a classe sai, para a tela não "pular" de novo a cada atualização */
   clearTimeout(window.__entraT);
   if(ULTIMA_TELA&&ULTIMA_TELA!==chave){v.classList.remove('entra','entra-mes');void v.offsetWidth;v.classList.add(ULTIMA_TELA.split('|')[0]!==tab?'entra':'entra-mes');window.__entraT=setTimeout(()=>v.classList.remove('entra','entra-mes'),700);}
@@ -447,9 +450,15 @@ function tipoPick(id,sel){
     <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false"><span class="cp-txt">${esc(sel||'Escolha o tipo')}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="cp-menu" role="listbox" hidden></div></div>`;
 }
+/* lista simples (parcelas, tema...): o campo continua sendo o <select>, mas quem abre é a lista do app */
+function selApp(html){return `<div class="catpick cp-sel" data-kind="sel">${html.replace('<select ','<select tabindex="-1" aria-hidden="true" ')}<button type="button" class="cp-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Escolher"></button><div class="cp-menu" role="listbox" hidden></div></div>`;}
 function cpMontar(box){
+  if(box.dataset.kind==='sel'){const sl=box.querySelector('select');
+    box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${[...sl.options].filter(o=>!o.disabled).map(o=>`<button type="button" class="cp-opt ${o.selected?'on':''}" role="option" aria-selected="${o.selected}" data-cp="${esc(o.value)}"><span>${esc(o.textContent)}</span><span class="cp-ck">${o.selected?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
   if(box.dataset.kind==='onde'){const atual=box.querySelector('input[type=hidden]').value;
     box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${[''].concat(CARTOES.map(k=>k.id)).map(id=>`<button type="button" class="cp-opt ${id===atual?'on':''}" role="option" aria-selected="${id===atual}" data-cp="${esc(id)}"><span>${ondeRot(id)}</span><span class="cp-ck">${id===atual?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
+  if(box.dataset.kind==='meta'){const atual=box.querySelector('input[type=hidden]').value;
+    box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${[''].concat(METAS.filter(z=>!z.concluida||z.id===atual).map(z=>z.id)).map(id=>`<button type="button" class="cp-opt ${id===atual?'on':''}" role="option" aria-selected="${id===atual}" data-cp="${esc(id)}"><span>${metaRot(id,true)}</span><span class="cp-ck">${id===atual?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
   if(box.dataset.kind==='tipo'){const atual=box.querySelector('input[type=hidden]').value;
     box.querySelector('.cp-menu').innerHTML=`<div class="cp-lista">${TIPOS.map(c=>`<button type="button" class="cp-opt ${c===atual?'on':''}" role="option" aria-selected="${c===atual}" data-cp="${esc(c)}"><span>${esc(c)}</span><span class="cp-ck">${c===atual?ICO_OK:''}</span></button>`).join('')}</div>`;return;}
   const tipo=box.dataset.tipo, atual=box.querySelector('input[type=hidden]').value, l=cats(tipo);
@@ -469,7 +478,8 @@ function cpPosicionar(box){
   l.style.maxHeight=Math.max(120,Math.min(280,esp))+'px';
 }
 function cpFechar(exceto){document.querySelectorAll('.catpick .cp-menu:not([hidden])').forEach(m=>{if(m.parentElement===exceto)return;m.hidden=true;m.parentElement.querySelector('.cp-btn').setAttribute('aria-expanded','false');});}
-function cpEscolher(box,c){const inp=box.querySelector('input[type=hidden]');inp.value=c;if(box.dataset.kind==='onde')box.querySelector('.cp-txt').innerHTML=ondeRot(c);else box.querySelector('.cp-txt').textContent=c;box.classList.remove('vazia','erro');const em=box.querySelector('.cp-msg');if(em)em.remove();cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
+function cpEscolher(box,c){if(box.dataset.kind==='sel'){const sl=box.querySelector('select');sl.value=c;cpFechar();box.querySelector('.cp-btn').focus();sl.dispatchEvent(new Event('change',{bubbles:true}));return;}
+  const inp=box.querySelector('input[type=hidden]');inp.value=c;if(box.dataset.kind==='onde')box.querySelector('.cp-txt').innerHTML=ondeRot(c);else if(box.dataset.kind==='meta')box.querySelector('.cp-txt').innerHTML=metaRot(c);else box.querySelector('.cp-txt').textContent=c;box.classList.remove('vazia','erro');const em=box.querySelector('.cp-msg');if(em)em.remove();cpFechar();box.querySelector('.cp-btn').focus();inp.dispatchEvent(new Event('change',{bubbles:true}));}
 function setCatPick(id,tipo,sel,vazia){const inp=document.getElementById(id);if(!inp)return;const box=inp.closest('.catpick');box.dataset.tipo=tipo;const l=cats(tipo);const v=sel&&l.includes(sel)?sel:(l.length===1?l[0]:vazia?'':(l[0]||'Outros')); /* tipo com uma categoria só (ex.: Reembolso) já vem preenchido */inp.value=v;box.querySelector('.cp-txt').textContent=v||CAT_VAZIA;box.classList.toggle('vazia',!v);}
 /* categoria obrigatória: avisa no próprio seletor */
 function faltaCat(id,msg){const inp=document.getElementById(id);if(!inp||inp.value)return false;const box=inp.closest('.catpick');box.classList.add('erro');
@@ -589,8 +599,9 @@ function janelaEditar(i){
       <label>Valor (R$)<input class="field" id="eVal" inputmode="decimal" autocomplete="off" value="${hide()?'':fmtMoeda(it.valor)}" placeholder="0,00" required></label>
       <div class="ed-lab">Tipo${tipoPick('eTipo',it.tipo)}</div>
       <div class="ed-lab">Categoria${catPick('eCat',it.tipo,it.cat||'')}</div>
+      ${campoMeta('e',it.tipo,it.meta||'')}
       <label class="ed-full" id="eQuemBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>De quem? <span class="note">(quem vai te pagar · aparece no PDF de reembolsos)</span></span><input class="field" id="eQuem" maxlength="40" value="${esc(it.tipo==='Reembolso'?pessoaReemb(it):'')}" placeholder="Ex.: Vitória"></label>
-      <label class="ed-full" id="eDeBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>Reembolso de qual despesa? <span class="note">(para o Gasto real mostrar a sua parte)</span></span><select class="field" id="eDe"><option value="" ${!it.de?'selected':''}>Automático (pelo nome)</option>${yr(y).months[m].filter(z=>z.tipo==='Despesa').map(z=>`<option value="${esc(z.id)}" ${it.de===z.id?'selected':''}>${esc(z.desc)} · ${brl(z.valor)}</option>`).join('')}<option value="-" ${it.de==='-'?'selected':''}>Nenhuma</option></select></label>
+      <label class="ed-full" id="eDeBox" ${it.tipo==='Reembolso'?'':'hidden'}><span>Reembolso de qual despesa? <span class="note">(para o Gasto real mostrar a sua parte)</span></span>${selApp(`<select class="field" id="eDe"><option value="" ${!it.de?'selected':''}>Automático (pelo nome)</option>${yr(y).months[m].filter(z=>z.tipo==='Despesa').map(z=>`<option value="${esc(z.id)}" ${it.de===z.id?'selected':''}>${esc(z.desc)} · ${brl(z.valor)}</option>`).join('')}<option value="-" ${it.de==='-'?'selected':''}>Nenhuma</option></select>`)}</label>
       <div class="ed-full note sepnote" id="eMove" hidden></div>
       <label class="ed-full ed-chk"><input type="checkbox" id="ePago" ${it.pago?'checked':''}> <span id="ePagoT">${recebe(it.tipo)?'Já recebido':'Já pago'}</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="eFixo" ${ehFixo(it)?'checked':''}> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
@@ -601,13 +612,13 @@ function janelaEditar(i){
         <div class="ed-full note">${vin?`Ligado ao reembolso "${esc(vin.desc)}". Desmarcar a caixinha apaga esse reembolso.`:'O app cria o reembolso a receber junto, com o nome da pessoa na frente.'}</div>
       </div>
     </div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=id=>w.querySelector('#'+id);
   const avisoMove=()=>{const dt=q('eData').value,el=q('eMove');if(/^\d{4}-\d\d-\d\d$/.test(dt)&&dt.slice(0,7)!==`${y}-${pad(m)}`){const ny=+dt.slice(0,4),nm=+dt.slice(5,7)-1;el.textContent=`Ao salvar, este lançamento passa para ${MESL[nm]} de ${ny}.`;el.hidden=false;}else el.hidden=true;};
   q('eData').addEventListener('input',avisoMove); q('eData').addEventListener('change',avisoMove);
-  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('eQuemBox').hidden=t!=='Reembolso';q('eDeBox').hidden=t!=='Reembolso';q('eReqBox').hidden=t!=='Despesa';q('eReqCampos').hidden=t!=='Despesa'||!q('eReq').checked;q('ePagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
+  q('eTipo').addEventListener('change',()=>{const t=q('eTipo').value,c=q('eCat').value;setCatPick('eCat',t,c,true);q('eMetaBox').hidden=t!=='Investimento'||!METAS.length;q('eQuemBox').hidden=t!=='Reembolso';q('eDeBox').hidden=t!=='Reembolso';q('eReqBox').hidden=t!=='Despesa';q('eReqCampos').hidden=t!=='Despesa'||!q('eReq').checked;q('ePagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
   q('eReq').addEventListener('change',()=>{q('eReqCampos').hidden=!q('eReq').checked;if(q('eReq').checked&&!q('eRQuem').value)q('eRQuem').focus();});
   q('eRVal').addEventListener('input',e=>{const el=e.target;el.value=el.value.replace(/[^\d.,]/g,'');});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
@@ -621,7 +632,7 @@ function janelaEditar(i){
     if(req&&!rq){avisoCampo(q('eRQuem'),'Escreva o nome de quem vai te pagar.');return;}
     if(req&&!(rv>0)){avisoCampo(q('eRVal'),'Digite um valor maior que zero (ex.: 456,52).');return;}
     if(req&&rv>v+0.004){avisoCampo(q('eRVal'),'O reembolso não pode ser maior que o valor do lançamento.');return;}
-    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; {const qm=q('eQuem').value.trim(); if(it.tipo==='Reembolso'&&qm) it.quem=qm; else delete it.quem; const de=q('eDe').value; if(it.tipo==='Reembolso'&&de) it.de=de; else delete it.de;} if(dt) it.data=dt; else delete it.data;
+    it.desc=d; it.valor=v; it.tipo=q('eTipo').value; it.cat=q('eCat').value; it.pago=q('ePago').checked; it.fixo=q('eFixo').checked; if(it.tipo==='Investimento'&&q('eMeta').value) it.meta=q('eMeta').value; else delete it.meta; {const qm=q('eQuem').value.trim(); if(it.tipo==='Reembolso'&&qm) it.quem=qm; else delete it.quem; const de=q('eDe').value; if(it.tipo==='Reembolso'&&de) it.de=de; else delete it.de;} if(dt) it.data=dt; else delete it.data;
     /* reembolso ligado: cria, atualiza ou apaga */
     let rb=vin;
     if(req){ if(!rb){rb={id:uid(),tipo:'Reembolso',cat:cats('Reembolso')[0]||'Reembolso',pago:false,vinc:it.id};yr(y).months[m].push(rb);}
@@ -662,7 +673,7 @@ function janelaEditarCompra(id){
       ${podeSep?`<label class="ed-full ed-chk"><input type="checkbox" id="ecSep" ${x.sep?'checked':''}> Já separei o dinheiro desta compra</label>`:''}
     </div>
     <div class="note">${parc?'A descrição, a categoria e a pessoa mudam em todas as parcelas; o valor muda só nesta parcela. ':''}Com "requer reembolso" marcado, a parte da pessoa vira reembolso a receber; desmarque para a compra voltar a ser só sua. Para mudar a data ou o cartão, exclua a compra e lance de novo.</div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
@@ -711,7 +722,7 @@ function janelaEditarCartao(id){
       <label class="sepbox ed-full" for="ekSep"><input type="checkbox" id="ekSep" ${k.separa?'checked':''}><span><b>Separo o dinheiro na hora da compra</b><span class="note">Para cartões com cashback, pontos ou milhas. Liga a caixinha "Já separei o dinheiro desta compra" nas compras à vista deste cartão.</span></span></label>
     </div>
     ${novo?'':'<div class="note">Mudar o fechamento ou o vencimento vale para as próximas compras. As que já foram lançadas continuam nas faturas onde estão.</div>'}
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">${novo?'Salvar cartão':'Salvar'}</button></div></form>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">${novo?'Salvar cartão':'Salvar'}</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
@@ -760,7 +771,7 @@ function janelaRenomearCat(tipo,velho){
     <div class="sj-top"><div><h2 id="rcT">Renomear categoria</h2><div class="note">${tipo==='Despesa'?'Categoria de despesa':'Categoria de renda'}: ${esc(velho)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
     <div class="ed-grid"><label class="ed-full">Novo nome<input class="field" id="rcNome" value="${esc(velho)}" maxlength="40" required></label></div>
     <div class="note" id="rcNota"></div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn" id="rcOk">Renomear</button></div></form>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn" id="rcOk">Renomear</button></div></form>`;
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
   const q=i=>w.querySelector('#'+i);
@@ -1092,6 +1103,7 @@ function janelaNovo(){
       <label>Data<input class="field" type="date" id="nData" value="${isoDe(y,m,diaPadrao())}" min="${limMes().min}" max="${limMes().max}"></label>
       <div class="ed-lab">Tipo${tipoPick('nTipo','')}</div>
       <div class="ed-lab">Categoria${catPick('nCat','','')}</div>
+      ${campoMeta('n','','')}
 
       <label class="ed-full ed-chk"><input type="checkbox" id="nPago" checked> <span id="nPagoT">Já pago</span></label>
       <label class="ed-full ed-chk"><input type="checkbox" id="nFixo"> <span>Fixo (repete todo mês) <span class="note">· entra no "Copiar fixos"</span></span></label>
@@ -1102,14 +1114,14 @@ function janelaNovo(){
         <div class="ed-full note">O app cria o reembolso a receber junto, com o nome da pessoa na frente (ex.: "Vitória – Financiamento").</div>
       </div>
     </div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div>
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div>
     <label class="note ed-mais"><input type="checkbox" id="nMais"> Continuar adicionando depois de salvar</label></form>`;
   const q=i=>w.querySelector('#'+i);
   const fim=()=>{document.removeEventListener('keydown',tecla);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
   const tecla=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
   q('nReq').addEventListener('change',()=>{q('nReqCampos').hidden=!q('nReq').checked;if(q('nReq').checked)q('nRQuem').focus();});
   q('nRVal').addEventListener('input',e=>{const el=e.target;el.value=el.value.replace(/[^\d.,]/g,'');});
-  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;setCatPick('nCat',t,q('nCat').value,true);q('nReqBox').hidden=t!=='Despesa';if(t!=='Despesa'){q('nReq').checked=false;q('nReqCampos').hidden=true;}q('nPagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
+  q('nTipo').addEventListener('change',()=>{const t=q('nTipo').value;q('nMetaBox').hidden=t!=='Investimento'||!metasAtivas().length;setCatPick('nCat',t,q('nCat').value,true);q('nReqBox').hidden=t!=='Despesa';if(t!=='Despesa'){q('nReq').checked=false;q('nReqCampos').hidden=true;}q('nPagoT').textContent=recebe(t)?'Já recebido':'Já pago';});
   w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const d=q('nDesc').value.trim(), v=parseBR(q('nVal').value), dt=q('nData').value;
@@ -1121,11 +1133,12 @@ function janelaNovo(){
     if(req&&!rq){avisoCampo(q('nRQuem'),'Escreva o nome de quem vai te pagar.');return;}
     if(req&&!(rv>0)){avisoCampo(q('nRVal'),'Digite um valor maior que zero (ex.: 456,52).');return;}
     if(req&&rv>v+0.004){avisoCampo(q('nRVal'),'O reembolso não pode ser maior que o valor do lançamento.');return;}
-    {const it0={id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked};yr(y).months[m].push(it0);
+    let mt=null, antes=0;
+    {const it0={id:uid(),data:dt&&dt.slice(0,7)===`${y}-${pad(m)}`?dt:isoDe(y,m,diaPadrao()),desc:d,tipo:q('nTipo').value,cat:q('nCat').value,valor:v,pago:q('nPago').checked,fixo:q('nFixo').checked};if(it0.tipo==='Investimento'&&q('nMeta').value){mt=metaDe(q('nMeta').value);antes=calcMeta(mt).guard;it0.meta=mt.id;}yr(y).months[m].push(it0);
       if(req){const rb={id:uid(),data:it0.data,desc:`${rq} – ${d}`,tipo:'Reembolso',cat:cats('Reembolso')[0]||'Reembolso',valor:Math.round(rv*100)/100,pago:false,fixo:it0.fixo,quem:rq,vinc:it0.id};it0.reemb=rb.id;yr(y).months[m].push(rb);}}
     yr(y).keep=true; touch(monthKey(y,m)); render();
     if(q('nMais').checked){q('nDesc').value='';q('nVal').value='';q('nFixo').checked=false;q('nReq').checked=false;q('nReqCampos').hidden=true;q('nRQuem').value='';q('nRVal').value='';q('nDesc').focus();showBanner(`"${d}" adicionado. Pode lançar o próximo.`);return;}
-    fim(); showBanner(`"${d}" adicionado em ${MESL[m]}.`);});
+    fim(); showBanner(`"${d}" adicionado em ${MESL[m]}${mt?` e na meta "${mt.nome}"`:''}.`); if(mt)metaBatida(mt,antes);});
   document.addEventListener('keydown',tecla);
   document.body.appendChild(w); q('nDesc').focus();
 }
@@ -1141,7 +1154,7 @@ function janelaNovaCompra(cardId){
       <label>Valor total (R$)<input class="field" id="ncVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
       <label>Data da compra<input class="field" type="date" id="ncData" value="${hojeISO()}" required></label>
       <div class="ed-lab">Categoria${catPick('ncCat','Despesa','')}</div>
-      <label>Parcelas<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>
+      <label>Parcelas${selApp(`<select class="field" id="ncParc">${Array.from({length:24},(_,i)=>`<option value="${i+1}">${i===0?'À vista':(i+1)+'x'}</option>`).join('')}</select>`)}</label>
       <label class="ed-full ed-chk"><input type="checkbox" id="ncReq"> <span>Esta compra requer reembolso?</span></label>
       <div class="ed-full ed-grid nreq" id="ncReqCampos" hidden>
         <label>Quem vai te pagar?<input class="field" id="ncQuem" maxlength="40" placeholder="Ex.: Vitória"></label>
@@ -1153,7 +1166,7 @@ function janelaNovaCompra(cardId){
       <label class="sepbox ed-full" for="ncSep" id="ncSepBox" hidden><input type="checkbox" id="ncSep"><span><b>Já separei o dinheiro desta compra</b><span class="note">A compra conta no mês em que foi feita e não pesa no mês da fatura.</span></span></label>
       <div class="note ed-full" id="ncPrev"></div>
     </div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar compra</button></div>
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar compra</button></div>
     <label class="note ed-mais"><input type="checkbox" id="ncMais"> Continuar adicionando depois de salvar</label></form>`;
   const q=i=>w.querySelector('#'+i);
   const cartaoSel=()=>CARTOES.find(k=>k.id===(corEscolhida(w,'ncCartao')||sel));
@@ -1283,7 +1296,7 @@ function janelaVoz(cardPadrao){
     <button type="button" class="vz-mic" id="vzMic" aria-label="Começar a gravar">${ICO_MIC}</button>
     <div class="vz-st note" id="vzSt" role="status">${VOZ_OK?'Toque no microfone e fale. Pode falar vários lançamentos de uma vez.':'Este navegador não ouve áudio. Digite abaixo do jeito que você falaria (no celular, dá para usar o microfone do teclado).'}</div>
     <label class="vz-lab">O que eu entendi (dá para corrigir)<textarea class="field vz-txt" id="vzTxt" rows="3" placeholder="Ex.: mercado 35 reais e gasolina 200 no Nubank"></textarea></label>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="button" class="btn" id="vzOk">Continuar</button></div></div>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="button" class="btn" id="vzOk">Continuar</button></div></div>`;
   const q=i=>w.querySelector('#'+i);
   let rec=null, ouvindo=false, base='', parar=false, t0=0, relogio=null, ouviuAlgo=false, vigia=null, erroFinal='', tentativas=0, rapidas=0, inicioRec=0;
   const st=(txt,cls)=>{const e=q('vzSt');e.textContent=txt;e.className='vz-st note '+(cls||'');};
@@ -1354,8 +1367,8 @@ function janelaConferir(itens,falado){
         <label>Data<input class="field" type="date" data-k="data" value="${x.data}"></label>
         <div class="ed-lab">Tipo${tipoPick('vT'+i,x.tipo)}</div>
         <div class="ed-lab">Categoria${catPick('vC'+i,x.tipo,x.cat)}</div>
-        <label>Onde<select class="field" data-k="onde">${ondeOpts(x.onde,x.tipo)}</select></label>
-        <label class="vz-parc" ${x.onde?'':'hidden'}>Parcelas<select class="field" data-k="parc">${Array.from({length:24},(_,n)=>`<option value="${n+1}" ${n+1===x.parc?'selected':''}>${n===0?'À vista':(n+1)+'x'}</option>`).join('')}</select></label>
+        <label>Onde${selApp(`<select class="field" data-k="onde">${ondeOpts(x.onde,x.tipo)}</select>`)}</label>
+        <label class="vz-parc" ${x.onde?'':'hidden'}>Parcelas${selApp(`<select class="field" data-k="parc">${Array.from({length:24},(_,n)=>`<option value="${n+1}" ${n+1===x.parc?'selected':''}>${n===0?'À vista':(n+1)+'x'}</option>`).join('')}</select>`)}</label>
         <label class="ed-chk vz-pago" ${x.onde?'hidden':''}><input type="checkbox" data-k="pago" ${x.pago?'checked':''}> <span>${ENTRADA.has(x.tipo)?'Já recebido':'Já pago'}</span></label>
       </div>
       ${x.orig?`<div class="note vz-orig">Você disse: "${esc(x.orig)}"</div>`:''}</div>`;};
@@ -1364,7 +1377,7 @@ function janelaConferir(itens,falado){
     <div class="vz-lista">${itens.map(card).join('')}</div>
     <button type="button" class="btn ghost vz-add" data-vadd="1">+ Adicionar item</button>
     <div class="vz-tot"><span>Saldo dos itens</span><b id="vcTot"></b></div>
-    <div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Cancelar</button><button type="submit" class="btn" id="vcOk"></button></div></form>`;
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn" id="vcOk"></button></div></form>`;
   const lista=w.querySelector('.vz-lista');
   const ler=el=>{const g=k=>el.querySelector(`[data-k="${k}"]`);const i=el.dataset.vi;
     return {el,desc:g('desc').value.trim(),valor:parseBR(g('valor').value),data:g('data').value,tipo:w.querySelector('#vT'+i).value,cat:w.querySelector('#vC'+i).value,onde:g('onde').value,parc:+g('parc').value||1,pago:g('pago').checked};};
@@ -1404,7 +1417,7 @@ function confirmar({titulo,texto,ok='Excluir',unico=false}){
     const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
     w.innerHTML=`<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="mdT" aria-describedby="mdX">
       <div class="modal-ico">${ICO_LIXO}</div><h2 id="mdT">${esc(titulo)}</h2><p id="mdX">${texto}</p>
-      <div class="modal-bt${unico?' um':''}">${unico?`<button class="btn" data-r="0">${esc(ok)}</button>`:`<button class="btn ghost" data-r="0">Cancelar</button><button class="btn perigo" data-r="1">${esc(ok)}</button>`}</div></div>`;
+      <div class="modal-bt${unico?' um':''}">${unico?`<button class="btn" data-r="0">${esc(ok)}</button>`:`<button class="btn cancela" data-r="0">Cancelar</button><button class="btn perigo" data-r="1">${esc(ok)}</button>`}</div></div>`;
     const fim=v=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.focus();res(v);};
     const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim(false);}};
     w.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)fim(b.dataset.r==='1');else if(e.target===w)fim(false);});
@@ -1515,7 +1528,7 @@ function viewMes(){
   const prevHas=prevMonth().length+assinPrev().length, prevLbl=cur>0?MESL[cur-1]:'Dezembro de '+(ano-1);
   const rows=items.map(x=>{const dd=diaDe(x)?x.data:'';return `<tr data-i="${x._i}">
       <td class="c-data">${dd?`${dd.slice(8,10)}/${dd.slice(5,7)}`:'<span class="note">Sem data</span>'}</td>
-      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span>${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>
+      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span>${metaTag(x)}${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td>
       <td class="c-cat"><span class="c-tipo">${esc(x.tipo)}</span><span class="c-cn">${esc(x.cat)}</span></td>
       <td class="num c-val">${brl(x.valor).replace('R$ ','')}</td>
       <td><button class="paid ${x.pago?'yes':'no'}" data-act="pago">${x.pago?(recebe(x.tipo)?'Recebido':'Pago'):(recebe(x.tipo)?'A receber':'A pagar')}</button></td>
@@ -1760,7 +1773,198 @@ function previewCompra(){
   const f=faturaDe(card,data);
   el.textContent=`Entra na fatura de ${MESL[f.m]}/${f.y} (vence ${String(card.vence).padStart(2,'0')}/${pad(f.m)})`+(v&&n>1?` · ${n}x de ${brl(parcelas(v,n)[0])}, até ${MES[norm(f.y,f.m+n-1).m]}/${norm(f.y,f.m+n-1).y}`:'')+(quem?` · vira reembolso a receber de ${quem}`:'')+(n===1&&document.getElementById('cfSep')&&document.getElementById('cfSep').checked?` · conta como despesa de ${MESL[+data.slice(5,7)-1]} (dinheiro já separado)`:'')+(card.limite&&v>card.limite-limiteUsado(card.id)?` · Atenção: passa do limite disponível (${brl(card.limite-limiteUsado(card.id))})`:'');
 }
+/* ============================================================
+   Metas: cada meta tem valor, prazo e depósitos. O depósito é um
+   lançamento de Investimento da aba Mês com o campo "meta" = id da meta
+   (é o lastro: uma informação só, vista nos dois lugares).
+   ============================================================ */
+const semPeriodo=()=>tab==='metas'&&(!!METASEL||METAV!=='ano');   // as metas valem para todos os anos
+let METAV='ativas', METASEL='';   // 'ativas' | 'feitas' | 'ano' ; meta aberta
+const META_ICO={alvo:['Outra','<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>'],carro:['Carro','<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2.5M17 16v2.5"/>'],viagem:['Viagem','<path d="M10.5 13.5L3 11l1.5-1.5 7 .5 4.8-4.8c.9-.9 2.6-1.2 3.2-.7.5.6.2 2.3-.7 3.2L14 12.5l.5 7L13 21z"/>'],casa:['Casa','<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'],reserva:['Reserva','<path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6zM9 12l2.2 2.2L15.2 10"/>'],dinheiro:['Dinheiro','<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>'],estudo:['Estudos','<path d="M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.5V16c3 2.5 8 2.5 11 0v-4.5M21.5 9.5V15"/>'],eletronico:['Eletrônico','<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 17.8h2"/>'],familia:['Família','<path d="M12 20s-8-4.6-8-10.3A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.7C20 15.4 12 20 12 20z"/>']};
+const META_COR=['#1f7a54','#2563eb','#7c3aed','#0e7490','#ea580c','#db2777','#b07d12','#dc2626'];
+const mtIco=k=>svgN((META_ICO[k]||META_ICO.alvo)[1]);
+const metaDe=id=>METAS.find(z=>z.id===id);
+const metasAtivas=()=>METAS.filter(z=>!z.concluida);
+const mesIdx=iso=>+iso.slice(0,4)*12+ +iso.slice(5,7)-1;
+const mesNome=i=>`${MESL[((i%12)+12)%12].toLowerCase()} de ${Math.floor(i/12)}`;
+const cent=v=>Math.ceil(v*100-1e-6)/100;
+function cadaInvest(fn){for(const y in Y)Y[y].months.forEach((l,m)=>l.forEach((x,i)=>{if(x.tipo==='Investimento')fn(x,+y,m,i);}));}
+function metaItens(id){const l=[];cadaInvest((x,y,m,i)=>{if(x.meta===id)l.push({x,y,m,i});});return l.sort((a,b)=>(b.y*12+b.m)-(a.y*12+a.m)||(b.x.data||'').localeCompare(a.x.data||''));}
+/* quanto falta e quanto guardar por mês (conta simples, sem rendimentos) */
+function planoMeta(alvo,guard,depMes,ate){
+  const h=new Date(), H=h.getFullYear()*12+h.getMonth(), n=mesIdx(ate)-H+1, falta=Math.max(0,Math.round((alvo-guard)*100)/100), venceu=falta>0&&ate<hojeISO();
+  const noMes=n>0?cent(Math.max(0,alvo-(guard-depMes))/n):falta, faltaMes=Math.max(0,Math.round((noMes-depMes)*100)/100), emDia=depMes>0&&faltaMes<0.01;
+  return {H,n,falta,venceu,noMes,faltaMes,emDia,porMes:falta<=0?0:emDia&&n>1?cent(falta/(n-1)):noMes,meses:emDia&&n>1?n-1:Math.max(1,n)};
+}
+function calcMeta(M){
+  const its=metaItens(M.id), so=a=>Math.round(a.reduce((s,d)=>s+(Number(d.x.valor)||0),0)*100)/100, ini=Number(M.inicial)||0, h=new Date(), H=h.getFullYear()*12+h.getMonth();
+  const guard=Math.round((ini+so(its.filter(d=>d.x.pago)))*100)/100, prev=so(its.filter(d=>!d.x.pago)), depMes=so(its.filter(d=>d.x.pago&&d.y*12+d.m===H)), P=planoMeta(M.alvo,guard,depMes,M.ate);
+  const I=Math.min(H,mesIdx(M.criada||hojeISO()),...its.map(d=>d.y*12+d.m)), tot=Math.max(1,mesIdx(M.ate)-I+1), esperado=ini+(M.alvo-ini)*Math.min(1,(H-I)/tot);
+  const media=(guard-ini)/(H-I+1), chega=P.falta>0&&media>0?H+Math.ceil(P.falta/media):null;
+  const st=P.falta<=0?['ok','Meta batida']:P.venceu?['no','Prazo vencido']:guard+0.01<esperado?['part','Abaixo do plano']:['ok','No ritmo'];
+  return {...P,its,guard,prev,depMes,atras:Math.max(0,esperado-guard),fr:M.alvo?guard/M.alvo:0,st,media,chega};
+}
+const metaTag=x=>{const M=x.meta&&x.tipo==='Investimento'?metaDe(x.meta):null;return M?`<span class="mt-tag" style="--mc:${M.cor}">${mtIco(M.icone)}${esc(M.nome)}</span>`:'';};
+const semMeta=()=>{const l=[];cadaInvest((x,y,m,i)=>{if(!x.meta||!metaDe(x.meta))l.push({x,y,m,i});});return l.sort((a,b)=>(b.y*12+b.m)-(a.y*12+a.m)||(b.x.data||'').localeCompare(a.x.data||''));};
+/* nome da meta com o desenho e a cor dela; na lista, mostra também quanto já foi guardado */
+function metaRot(id,lista){const M=metaDe(id);if(!M)return `<span class="mt-op"><i class="mt-ico mt-sem">${svgN('<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>')}</i><span>Nenhuma meta${lista?'<small>Conta só na Meta do ano</small>':''}</span></span>`;
+  const c=lista&&calcMeta(M);return `<span class="mt-op" style="--mc:${M.cor}"><i class="mt-ico">${mtIco(M.icone)}</i><span>${esc(M.nome)}${lista?`<small>${brl(c.guard)} de ${brl(M.alvo)}</small>`:''}</span></span>`;}
+/* campo "Para qual meta?" das janelas de lançamento (só em Investimento) */
+const campoMeta=(p,tipo,sel)=>`<div class="ed-full ed-lab" id="${p}MetaBox" ${tipo==='Investimento'&&METAS.length?'':'hidden'}><span>Para qual meta? <span class="note">(entra como depósito na aba Metas)</span></span><div class="catpick" data-kind="meta"><input type="hidden" id="${p}Meta" value="${esc(metaDe(sel)?sel:'')}">
+    <button type="button" class="field cp-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Para qual meta?"><span class="cp-txt">${metaRot(sel)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="cp-menu" role="listbox" hidden></div></div></div>`;
+function barraMeta(M,c){return `<div class="mt-bar" role="progressbar" aria-label="${esc(M.nome)}" aria-valuenow="${Math.round(Math.min(1,c.fr)*100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100,Math.max(c.guard>0?1.5:0,c.fr*100))}%"></i></div>
+  <div class="mt-lin"><span><b>${brl(c.guard)}</b> guardados</span><b>${pct(Math.min(1,c.fr))}</b></div>`;}
+const mtRod=M=>`<div class="mt-rod"><span>${svgN('<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.5v1.5A3.5 3.5 0 0 0 8 10M16 5h3.5v1.5A3.5 3.5 0 0 1 16 10M12 13v4M8.5 20h7M10 17h4"/>')}${brl(M.alvo)}</span><span>${ICO_CAL}${M.concluida?'Concluída em '+fmtData(M.concluida):fmtData(M.ate)}</span></div>`;
+function fraseMeta(M,c){
+  if(c.falta<=0) return 'Você já juntou o valor desta meta.';
+  if(c.venceu) return `O prazo passou e ainda faltam <b>${brl(c.falta)}</b>. Mude a data para recalcular.`;
+  if(c.emDia) return c.n>1?`${MESL[c.H%12]} já está garantido. A partir de ${MESL[(c.H+1)%12].toLowerCase()}, guarde <b>${brl(c.porMes)}</b> por mês.`:`${MESL[c.H%12]} já está garantido.`;
+  return `Guarde <b>${brl(c.porMes)}</b> por mês para chegar a tempo.`;
+}
 function viewMetas(){
+  if(METASEL&&!metaDe(METASEL)) METASEL='';
+  if(METASEL) return telaMeta(metaDe(METASEL));
+  const at=metasAtivas(), fe=METAS.filter(z=>z.concluida);
+  const seg=`<div class="mt-seg" role="group" aria-label="Mostrar">${[['ativas',`Em andamento${at.length?` (${at.length})`:''}`],['feitas',`Concluídas${fe.length?` (${fe.length})`:''}`],['ano','Meta do ano']].map(([k,t])=>`<button type="button" data-mtv="${k}" class="${METAV===k?'on':''}" aria-pressed="${METAV===k}">${t}</button>`).join('')}</div>`;
+  if(METAV==='ano') return `<div class="mt-pg">${seg}${viewMetaAno()}</div>`;
+  const lista=METAV==='feitas'?fe:at, cs=lista.map(M=>({M,c:calcMeta(M)}));
+  if(METAV==='ativas') cs.sort((a,b)=>a.M.ate.localeCompare(b.M.ate));
+  const cartao=({M,c})=>`<button type="button" class="mt-card" data-mt="abrir" data-id="${esc(M.id)}" style="--mc:${M.cor}"><span class="mt-top"><i class="mt-ico">${mtIco(M.icone)}</i><b>${esc(M.nome)}</b>${M.concluida?'<span class="pill ok">Concluída</span>':`<span class="pill ${c.st[0]}">${c.st[1]}</span>`}</span>${barraMeta(M,c)}${mtRod(M)}${M.concluida?'':`<span class="mt-dica">${fraseMeta(M,c)}</span>`}</button>`;
+  const soma=(a,f)=>a.reduce((s,x)=>s+f(x),0), porMes=soma(cs,z=>z.c.venceu?0:z.c.porMes), livres=semMeta().filter(d=>d.x.pago), h=new Date(), rendaMes=(()=>{const c=calc(h.getMonth(),yr(h.getFullYear()));return c.renda;})();
+  const kpis=METAV==='ativas'&&at.length?`<div class="kpis k3">
+    <div class="kpi hl"><span class="l">Guardado nas metas</span><span class="v">${brl(soma(cs,z=>z.c.guard))}</span><span class="s">de ${brl(soma(cs,z=>z.M.alvo))}</span></div>
+    <div class="kpi"><span class="l">Guardar por mês</span><span class="v">${brl(porMes)}</span><span class="s">para cumprir todas no prazo${rendaMes>0&&porMes>0&&!hide()?` · ${pct(porMes/rendaMes)} da renda deste mês`:''}</span></div>
+    <div class="kpi"><span class="l">Investido sem meta</span><span class="v">${brl(soma(livres,d=>Number(d.x.valor)||0))}</span><span class="s">${livres.length?'abra uma meta para vincular':'tudo já tem um objetivo'}</span></div></div>`:'';
+  const vazio=METAV==='feitas'?'<section class="card"><h2>Nenhuma meta concluída ainda</h2><div class="note">Quando você juntar o valor de uma meta, ela pode ser concluída e vem para cá.</div></section>'
+    :`<section class="card mt-vazio"><h2>Qual é o seu próximo objetivo?</h2><div class="note">Diga o valor e a data. O app calcula quanto guardar por mês e acompanha os depósitos.</div><div class="mt-sug">${['viagem','carro','casa','reserva','estudo','alvo'].map((k,i)=>`<button type="button" data-mt="nova" data-ico="${k}" style="--mc:${META_COR[i]}"><i class="mt-ico">${mtIco(k)}</i>${META_ICO[k][0]}</button>`).join('')}</div></section>`;
+  return `<div class="mt-pg">${seg}${kpis}${lista.length&&METAV==='ativas'?`<button type="button" class="btn mt-nova" data-mt="nova"><span aria-hidden="true">+</span> Nova meta</button>`:''}${lista.length?`<div class="mt-grade">${cs.map(cartao).join('')}</div>`:vazio}</div>`;
+}
+function telaMeta(M){
+  const c=calcMeta(M), ini=Number(M.inicial)||0, livres=semMeta().length;
+  const dep=d=>`<li><div class="mt-dq"><b>${esc(d.x.desc)}</b><small>${d.x.data?fmtData(d.x.data):`${MESL[d.m]} de ${d.y}`} · ${esc(d.x.cat||'Investimento')}</small></div><b class="mt-dv">${brl(d.x.valor)}</b><div class="mt-da"><button type="button" class="paid ${d.x.pago?'yes':'no'}" data-mt="pago" data-dep="${esc(d.x.id)}">${d.x.pago?'Guardado':'A guardar'}</button><button type="button" class="del edt" data-mt="depedit" data-dep="${esc(d.x.id)}" aria-label="Editar depósito">${ICO_LAPIS}</button><button type="button" class="del" data-mt="depdel" data-dep="${esc(d.x.id)}" aria-label="Tirar depósito">${ICO_LIXO}</button></div></li>`;
+  const hojeM=MESL[c.H%12];
+  return `<div class="mt-pg" style="--mc:${M.cor}">
+  <div class="mt-barra"><button class="btn ghost voltar" type="button" data-mt="voltar"><span aria-hidden="true">←</span> Todas as metas</button><div class="acoes"><button type="button" class="del edt" data-mt="editar" title="Editar meta" aria-label="Editar meta ${esc(M.nome)}">${ICO_LAPIS}</button><button type="button" class="del" data-mt="excluir" title="Excluir meta" aria-label="Excluir meta ${esc(M.nome)}">${ICO_LIXO}</button></div></div>
+  <div class="mt-duas"><div class="mt-col">
+    <section class="mt-card mt-fixo"><div class="mt-top"><i class="mt-ico">${mtIco(M.icone)}</i><b role="heading" aria-level="2">${esc(M.nome)}</b><span class="pill ${M.concluida?'ok':c.st[0]}">${M.concluida?'Concluída':c.st[1]}</span></div>${barraMeta(M,c)}${mtRod(M)}</section>
+    ${M.concluida?`<button type="button" class="btn ghost" data-mt="reabrir">Reabrir esta meta</button>`:c.falta<=0?`<section class="card mt-fim"><h2>Você chegou lá!</h2><div class="note">Conclua a meta agora ou deixe ativa para continuar guardando.</div><button type="button" class="btn" data-mt="concluir">Concluir meta</button></section>`
+    :`<section class="card mt-plano"><div class="mt-pl"><span class="note">${c.venceu?'Faltam':c.emDia?`Guarde por mês a partir de ${MESL[(c.H+1)%12].toLowerCase()}`:'Guarde por mês'}</span><b>${brl(c.venceu?c.falta:c.porMes)}</b></div>
+      <div class="note">${c.venceu?'O prazo desta meta já passou. Toque no lápis e escolha uma nova data.':`Faltam ${brl(c.falta)} em ${c.meses} ${c.meses===1?'mês':'meses'}, sem contar rendimentos.`}</div>
+      ${c.venceu?'':`<div class="mt-mes"><span>${hojeM}</span><span class="mt-mb"><i style="width:${c.noMes?Math.min(100,c.depMes/c.noMes*100):100}%"></i></span><span>${c.faltaMes>=0.01?`falta ${brl(c.faltaMes)}`:'garantido ✓'}</span></div>`}
+      ${c.st[0]==='part'?`<div class="note">Hoje você está ${brl(c.atras)} abaixo do planejado.</div>`:''}
+      ${c.prev?`<div class="note">${brl(c.prev)} lançados como "a guardar" ainda não contam.</div>`:''}
+      ${c.chega&&!c.venceu?`<div class="note">No seu ritmo de hoje (${brl(c.media)} por mês), você chega em <b>${mesNome(c.chega)}</b>${c.chega>mesIdx(M.ate)?', depois do prazo':''}.</div>`:''}</section>`}
+  </div>
+  <section class="card mt-deps"><div class="row"><h2>Depósitos</h2><span class="note">${c.its.length+(ini?1:0)} no total</span></div>
+    ${M.concluida?'':`<div class="mt-bts"><button type="button" class="btn" data-mt="depositar"><span aria-hidden="true">+</span> Adicionar depósito</button>${livres?`<button type="button" class="btn ghost" data-mt="vincular">Usar investimento já lançado</button>`:''}</div>`}
+    ${c.its.length||ini?`<ul class="mt-lista">${c.its.map(dep).join('')}${ini?`<li><div class="mt-dq"><b>Já guardado antes</b><small>informado ao criar a meta, sem lançamento</small></div><b class="mt-dv">${brl(ini)}</b></li>`:''}</ul>`:'<div class="note">Nenhum depósito ainda. Cada depósito também aparece na aba Mês, como investimento.</div>'}
+  </section></div></div>`;
+}
+/* ---------- janelas ---------- */
+function janelaBase(html,classe){
+  const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo '+(classe||''); w.innerHTML=html;
+  const fim=()=>{document.removeEventListener('keydown',k);w.remove();ant&&ant.isConnected&&ant.focus();}, k=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();fim();}};
+  w.addEventListener('click',e=>{if(e.target.closest('[data-r]')||e.target===w)fim();});
+  document.addEventListener('keydown',k); document.body.appendChild(w); return {w,fim,q:i=>w.querySelector('#'+i)};
+}
+function janelaMeta(id,ico){
+  const M=id?metaDe(id):null, k=M||{nome:ico&&ico!=='alvo'?META_ICO[ico][0]:'',alvo:'',ate:'',inicial:0,icone:ico||'alvo',cor:META_COR[METAS.length%META_COR.length]}, h=new Date();
+  const {w,fim,q}=janelaBase(`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="mtT" novalidate>
+    <div class="sj-top"><div><h2 id="mtT">${M?'Editar meta':'Nova meta'}</h2><div class="note">O app calcula quanto guardar por mês</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="ed-grid">
+      <label class="ed-full">Nome da meta<input class="field" id="mtNome" maxlength="40" value="${esc(k.nome)}" placeholder="Ex.: Carro novo" required></label>
+      <label>Quanto custa? (R$)<input class="field" id="mtAlvo" inputmode="decimal" autocomplete="off" value="${k.alvo&&!hide()?fmtMoeda(k.alvo):''}" placeholder="0,00" required></label>
+      <label>Até quando?<input class="field" type="date" id="mtAte" value="${k.ate}" min="${M?'':hojeISO()}" required></label>
+      <label class="ed-full"><span>Já tem algum valor guardado? (R$) <span class="note">(opcional)</span></span><input class="field" id="mtIni" inputmode="decimal" autocomplete="off" value="${k.inicial&&!hide()?fmtMoeda(k.inicial):''}" placeholder="0,00"></label>
+      <div class="ed-full mt-conta" id="mtConta" aria-live="polite"></div>
+      <div class="ed-full form-lab">Desenho<div class="mt-icos" role="radiogroup" aria-label="Desenho da meta">${Object.entries(META_ICO).map(([i,[n]])=>`<label title="${n}"><input type="radio" name="mtIco" value="${i}" ${i===k.icone?'checked':''} aria-label="${n}"><span>${mtIco(i)}</span></label>`).join('')}</div></div>
+      <div class="ed-full form-lab">Cor<div class="mt-cores" role="radiogroup" aria-label="Cor da meta">${META_COR.map(c=>`<label><input type="radio" name="mtCor" value="${c}" ${c===k.cor?'checked':''} aria-label="Cor ${c}"><span style="background:${c}"></span></label>`).join('')}</div></div>
+    </div>
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">${M?'Salvar':'Criar meta'}</button></div></form>`,noCelular()?'unica':'');
+  const val=(i,ant)=>hide()&&!q(i).value?Number(ant)||0:parseBR(q(i).value);
+  const conta=()=>{const a=val('mtAlvo',k.alvo), i=val('mtIni',k.inicial), d=q('mtAte').value; w.querySelector('.modal').style.setProperty('--mc',w.querySelector('[name=mtCor]:checked').value);
+    if(!(a>0)||!/^\d{4}-\d\d-\d\d$/.test(d)){q('mtConta').innerHTML='Preencha o valor e a data para ver quanto guardar por mês.';return;}
+    const its=M?metaItens(M.id).filter(z=>z.x.pago):[], g=i+its.reduce((s,z)=>s+z.x.valor,0), H=h.getFullYear()*12+h.getMonth(), P=planoMeta(a,g,its.filter(z=>z.y*12+z.m===H).reduce((s,z)=>s+z.x.valor,0),d);
+    q('mtConta').innerHTML=d<hojeISO()?'Essa data já passou. Escolha uma data à frente.':P.falta<=0?'Com o que você já guardou, esta meta está batida.':`<span>Guarde por mês</span><b>${brl(P.porMes)}</b><span>${P.meses===1?'neste mês':`durante ${P.meses} meses`}${P.emDia?`, a partir de ${MESL[(H+1)%12].toLowerCase()}`:''} · sem contar rendimentos</span>`;};
+  w.addEventListener('input',conta); w.addEventListener('change',conta); conta();
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    const nome=q('mtNome').value.trim(), alvo=val('mtAlvo',k.alvo), ate=q('mtAte').value, ini=val('mtIni',k.inicial);
+    if(!nome){avisoCampo(q('mtNome'),'Dê um nome para a meta (ex.: Carro novo).');return;}
+    if(!(alvo>0)){avisoCampo(q('mtAlvo'),'Digite o valor da meta, maior que zero.');return;}
+    if(!/^\d{4}-\d\d-\d\d$/.test(ate)||(ate<hojeISO()&&ate!==k.ate)){avisoCampo(q('mtAte'),'Escolha uma data a partir de hoje.');return;}
+    const d={nome,alvo,ate,inicial:ini||0,icone:w.querySelector('[name=mtIco]:checked').value,cor:w.querySelector('[name=mtCor]:checked').value};
+    if(M)Object.assign(M,d);else{const n={id:uid(),criada:hojeISO(),...d};METAS.push(n);METASEL=n.id;METAV='ativas';}
+    touch('metas'); fim(); tab='metas'; render(); if(!M){voltarAoTopo();showBanner(`Meta "${nome}" criada.`);}});
+  if(!matchMedia('(pointer:coarse)').matches) q('mtNome').focus();
+}
+function janelaDeposito(M){
+  const c=calcMeta(M), sug=c.falta<=0?0:Math.min(c.falta,c.faltaMes>=0.01?c.faltaMes:c.porMes);
+  const {w,fim,q}=janelaBase(`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="dpT" novalidate>
+    <div class="sj-top"><div><h2 id="dpT">Adicionar depósito</h2><div class="note">${esc(M.nome)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="ed-grid">
+      <label>Valor (R$)<input class="field" id="dpVal" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+      <label>Data<input class="field" type="date" id="dpData" value="${hojeISO()}" required></label>
+      ${sug>0&&!hide()?`<button type="button" class="chip ed-full mt-usar" id="dpSug">Usar o valor sugerido: ${brl(sug)}</button>`:''}
+      <label class="ed-full">Descrição<input class="field" id="dpDesc" maxlength="60" value="${esc(M.nome)}"></label>
+      <div class="ed-lab ed-full">Onde está guardado${catPick('dpCat','Investimento','')}</div>
+      <label class="ed-full ed-chk"><input type="checkbox" id="dpPago" checked> <span>Já guardei este valor</span></label>
+      <div class="ed-full mt-conta" id="dpInfo"></div>
+    </div>
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Adicionar</button></div></form>`,noCelular()?'unica':'');
+  const info=()=>{const d=q('dpData').value;q('dpInfo').textContent=/^\d{4}-\d\d-\d\d$/.test(d)?`Entra na aba Mês de ${MESL[+d.slice(5,7)-1].toLowerCase()} como investimento${q('dpPago').checked?' e sai do saldo':', ainda a guardar'}.`:'';};
+  if(q('dpSug'))q('dpSug').onclick=()=>{q('dpVal').value=fmtMoeda(sug);};
+  q('dpData').addEventListener('change',info); q('dpPago').addEventListener('change',info); info();
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
+    const v=parseBR(q('dpVal').value), d=q('dpData').value;
+    if(!(v>0)){avisoCampo(q('dpVal'),'Digite um valor maior que zero, só com números (ex.: 500,00).');return;}
+    if(!/^\d{4}-\d\d-\d\d$/.test(d)){avisoCampo(q('dpData'),'Escolha a data do depósito.');return;}
+    if(faltaCat('dpCat')) return;
+    const y=+d.slice(0,4), m=+d.slice(5,7)-1, antes=calcMeta(M).guard;
+    yr(y).months[m].push({id:uid(),data:d,desc:q('dpDesc').value.trim()||M.nome,tipo:'Investimento',cat:q('dpCat').value,valor:v,pago:q('dpPago').checked,fixo:false,meta:M.id});
+    yr(y).keep=true; touch(monthKey(y,m)); fim(); render(); showBanner(`Depósito de ${brl(v)} em "${M.nome}". Ele também está na aba Mês de ${MESL[m]}.`); metaBatida(M,antes);});
+  if(!matchMedia('(pointer:coarse)').matches) q('dpVal').focus();
+}
+function janelaVincular(M){
+  const l=semMeta();
+  const {w,fim}=janelaBase(`<form class="modal modal-lista" role="dialog" aria-modal="true" aria-labelledby="vcT"><div class="sj-top"><div><h2 id="vcT">Usar investimento já lançado</h2><div class="note">Marque os que fazem parte de "${esc(M.nome)}"</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <div class="mt-vinc">${l.map((d,i)=>`<label><input type="checkbox" value="${i}"><span><b>${esc(d.x.desc)}</b><small>${d.x.data?fmtData(d.x.data):`${MESL[d.m]} de ${d.y}`} · ${esc(d.x.cat||'Investimento')}${d.x.pago?'':' · a guardar'}</small></span><b>${brl(d.x.valor)}</b></label>`).join('')}</div>
+    <div class="sj-tot"><span>Selecionado</span><b id="vcTot">${brl(0)}</b></div>
+    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn" disabled>Vincular</button></div></form>`,noCelular()?'unica':'');
+  const marc=()=>[...w.querySelectorAll('.mt-vinc input:checked')].map(i=>l[+i.value]);
+  w.addEventListener('change',()=>{const a=marc();w.querySelector('#vcTot').textContent=brl(a.reduce((s,d)=>s+(Number(d.x.valor)||0),0));w.querySelector('[type=submit]').disabled=!a.length;});
+  w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const a=marc(), antes=calcMeta(M).guard;if(!a.length)return;
+    a.forEach(d=>{d.x.meta=M.id;}); new Set(a.map(d=>monthKey(d.y,d.m))).forEach(k=>touch(k));
+    fim(); render(); showBanner(`${a.length} ${a.length===1?'investimento vinculado':'investimentos vinculados'} a "${M.nome}".`); metaBatida(M,antes);});
+}
+/* chegou a 100%: pergunta se conclui ou continua guardando */
+function metaBatida(M,antes){
+  if(!M||M.concluida||antes>=M.alvo||calcMeta(M).guard+0.004<M.alvo) return;
+  const {w,fim}=janelaBase(`<div class="modal mt-festa" role="alertdialog" aria-modal="true" aria-labelledby="mbT" style="--mc:${M.cor}"><i class="mt-ico">${mtIco(M.icone)}</i><h2 id="mbT">Você atingiu 100% da meta!</h2><p>"${esc(M.nome)}" chegou a ${brl(M.alvo)}. Você pode concluir agora ou manter ativa para continuar guardando.</p><div class="modal-bt"><button type="button" class="btn ghost" data-r="0">Manter ativa</button><button type="button" class="btn" id="mbOk">Concluir meta</button></div></div>`);
+  w.querySelector('#mbOk').onclick=()=>{fim();concluirMeta(M);}; w.querySelector('#mbOk').focus();
+}
+function concluirMeta(M){M.concluida=hojeISO();touch('metas');METASEL='';METAV='feitas';if(tab!=='metas')tab='metas';render();voltarAoTopo();showBanner(`Meta "${M.nome}" concluída. Parabéns!`);}
+document.getElementById('view').addEventListener('click',e=>{
+  const s=e.target.closest('[data-mtv]'); if(s){METAV=s.dataset.mtv;render();return;}
+  const b=e.target.closest('[data-mt]'); if(!b) return; const a=b.dataset.mt, M=metaDe(METASEL), d=b.dataset.dep&&M?metaItens(M.id).find(z=>z.x.id===b.dataset.dep):null;
+  if(a==='abrir'){METASEL=b.dataset.id;render();voltarAoTopo();}
+  else if(a==='voltar'){METASEL='';render();voltarAoTopo();}
+  else if(a==='nova')janelaMeta('',b.dataset.ico);
+  else if(!M)return;
+  else if(a==='editar')janelaMeta(M.id);
+  else if(a==='depositar')janelaDeposito(M);
+  else if(a==='vincular')janelaVincular(M);
+  else if(a==='concluir')concluirMeta(M);
+  else if(a==='reabrir'){delete M.concluida;METAV='ativas';touch('metas');render();}
+  else if(a==='excluir')confirmar({titulo:'Excluir esta meta?',texto:`A meta <b>${esc(M.nome)}</b> será excluída. ${metaItens(M.id).length?'Os depósitos dela continuam na aba Mês, como investimentos sem meta.':''} Isso não pode ser desfeito.`}).then(ok=>{if(!ok)return;const ks=new Set();metaItens(M.id).forEach(z=>{delete z.x.meta;ks.add(monthKey(z.y,z.m));});METAS=METAS.filter(z=>z.id!==M.id);ks.forEach(k=>touch(k));touch('metas');METASEL='';render();voltarAoTopo();});
+  else if(!d)return;
+  else if(a==='pago'){const antes=calcMeta(M).guard;d.x.pago=!d.x.pago;touch(monthKey(d.y,d.m));render();metaBatida(M,antes);}
+  else if(a==='depedit'){const g=[ano,S,cur];ano=d.y;S=yr(d.y);cur=d.m;try{janelaEditar(d.i);}finally{[ano,S,cur]=g;}}
+  else if(a==='depdel')folha('Tirar este depósito',[{i:svgN('<path d="M9 15l6-6M10.5 6.5l1-1a4 4 0 0 1 6 6l-1 1M13.5 17.5l-1 1a4 4 0 0 1-6-6l1-1M4 4l16 16"/>'),t:'Só tirar da meta',s:`Continua na aba Mês de ${MESL[d.m]}, como investimento`,f:()=>{delete d.x.meta;touch(monthKey(d.y,d.m));render();}},
+    {i:ICO_LIXO,t:'Excluir o lançamento',s:'Sai da meta e da aba Mês, e o valor volta ao saldo',f:()=>{const l=yr(d.y).months[d.m],i=l.indexOf(d.x);if(i>=0)l.splice(i,1);touch(monthKey(d.y,d.m));render();}}]);
+});
+/* objetivo de investimento do ano (a aba Metas de antes) */
+function viewMetaAno(){
   const C=S.config, meta=Number(C.meta)||0; let acc=0;
   const real=[...Array(12).keys()].map(m=>calc(m).invPago), tot=real.reduce((a,b)=>a+b,0), p=meta?tot/meta:0;
   const rows=real.map((r,m)=>{acc+=r;const pl=Number(C.plan[m])||0;
@@ -1817,7 +2021,7 @@ function viewAjustes(){
   <section class="card"><h2>Do seu jeito</h2>
     <div class="form">
       <label for="stNome">Seu nome (aparece na saudação)<input class="field" id="stNome" value="${esc(s.nome)}" placeholder="Ex.: Lucas"></label>
-      <label for="stTema">Tema<select class="field" id="stTema">${[['sistema','Igual ao aparelho'],['claro','Claro'],['escuro','Escuro']].map(([k,l])=>`<option value="${k}" ${s.tema===k?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label for="stTema">Tema${selApp(`<select class="field" id="stTema">${[['sistema','Igual ao aparelho'],['claro','Claro'],['escuro','Escuro']].map(([k,l])=>`<option value="${k}" ${s.tema===k?'selected':''}>${l}</option>`).join('')}</select>`)}</label>
     </div>
     <div><div class="note" style="margin-bottom:6px">Cor do app</div><div class="swatches">${Object.entries(CORES).map(([k,c])=>`<button class="sw ${s.cor===k?'on':''}" data-cor="${k}" title="${c.nome}" aria-label="${c.nome}" style="background:${c.l[0]}"></button>`).join('')}</div></div>
     <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="stOcultar" ${s.ocultar?'checked':''}> Esconder valores ao abrir o app (${noCelular()?'o menu das 3 barrinhas':'o ícone de olho no topo'} faz o mesmo)</label>
@@ -1828,7 +2032,7 @@ function viewAjustes(){
     <div class="row"><div><b>${esc((PREVIEW?lsGet('previewEmail',''):(AUTH||{}).email)||'')}</b><div class="note">${PREVIEW?'Prévia: nada vai para a nuvem':LAST_SYNC?'Sincronizado entre seus aparelhos. Última vez: '+new Date(LAST_SYNC).toLocaleString('pt-BR'):'Ainda não sincronizou'}</div></div>
       <div class="chips"><button class="btn ghost" data-act="sync">Sincronizar agora</button><button class="btn danger" data-act="sair">Sair</button></div></div>
     <div class="banner hidden" id="confSair"><div id="confSairTxt">Sair da conta? Seus dados continuam guardados na nuvem e voltam quando você entrar de novo. Neste aparelho, eles são apagados.</div>
-      <div class="chips" style="margin-top:8px"><button class="btn danger" data-act="sairSim">Sair</button><button class="btn ghost" data-act="sairNao">Cancelar</button></div></div>
+      <div class="chips" style="margin-top:8px"><button class="btn danger" data-act="sairSim">Sair</button><button class="btn cancela" data-act="sairNao">Cancelar</button></div></div>
   </section>
   <section class="card"><h2>Backup</h2>
     <div class="note">Guarde uma cópia de tudo em um arquivo. Serve também para levar os dados para outro aparelho sem sincronização.</div>
@@ -1841,7 +2045,7 @@ function viewAjustes(){
   <section class="card"><h2>Apagar dados deste aparelho</h2>
     <div class="note">Remove tudo que está guardado neste aparelho. Se a sincronização estiver ligada, os dados continuam na nuvem e voltam quando você entrar de novo.</div>
     <div><button class="btn danger" data-act="apagar">Apagar dados deste aparelho</button></div>
-    <div class="note hidden" id="confApagar">Tem certeza? <button class="btn danger" data-act="apagarSim">Sim, apagar</button> <button class="btn ghost" data-act="apagarNao">Cancelar</button></div>
+    <div class="note hidden" id="confApagar">Tem certeza? <button class="btn danger" data-act="apagarSim">Sim, apagar</button> <button class="btn cancela" data-act="apagarNao">Cancelar</button></div>
   </section></div>`;
 }
 
@@ -1850,7 +2054,7 @@ function viewAjustes(){
    ============================================================ */
 function voltarAoTopo(){if(window.scrollY>0)window.scrollTo({top:0,behavior:'smooth'});}
 document.getElementById('months').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b){cur=+b.dataset.m;if(tab!=='mes'&&tab!=='cartoes')tab='mes';render();voltarAoTopo();}});
-document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){if(b.dataset.tab==='cartoes')CCSEL='';tab=b.dataset.tab;render();voltarAoTopo();}});
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){if(b.dataset.tab==='cartoes')CCSEL='';METASEL='';tab=b.dataset.tab;render();voltarAoTopo();}});
 (function(){const topo=document.getElementById('topo');if(!topo)return;let on=false;
   /* ao encolher, o topo ganha uma margem embaixo do mesmo tamanho que perdeu: a página não muda de altura e não fica "piscando" em páginas curtas */
   let comp=0; const esp=document.createElement('div'); esp.setAttribute('aria-hidden','true'); esp.style.cssText='height:0;margin-top:0;flex:none'; topo.insertAdjacentElement('afterend',esp);
@@ -1975,6 +2179,7 @@ V.addEventListener('click',e=>{
       const desc=x.desc.replace(/(\d+)\/(\d+)/,(s,p,q)=>+p<+q?`${+p+1}/${q}`:s); if(/(\d+)\/(\d+)/.test(x.desc)&&desc===x.desc) return;
       if(ja.has(desc.toLowerCase())) return; ja.add(desc.toLowerCase());
       const d=diaDe(x), it={id:uid(),desc,cat:x.cat,tipo:x.tipo,valor:x.valor,pago:false,fixo:true};
+      if(x.meta&&metaDe(x.meta)&&!metaDe(x.meta).concluida) it.meta=x.meta;
       if(d) it.data=isoDe(ano,cur,Math.min(d,diasNoMes(ano,cur)));
       S.months[cur].push(it); nF++;});
     const jaCC=new Set(S.cc[cur].compras.map(x=>x.cartao+'|'+x.desc.toLowerCase()));
@@ -2087,7 +2292,7 @@ const icoAba=t=>document.querySelector(`#tabs [data-tab="${t}"] svg`).outerHTML.
 const irPara=t=>document.querySelector(`#tabs [data-tab="${t}"]`).click();
 
 const btBarra=t=>`<button type="button" data-ir="${t}" aria-label="${TITULOS[t]}" title="${TITULOS[t]}">${icoAba(t)}</button>`;
-if($n('barra')) $n('barra').innerHTML=['mes','cartoes','ano','metas'].map(btBarra).join('')+`<button type="button" data-menu-mais aria-label="Mais telas" title="Mais">${N_MENU}</button>`;
+if($n('barra')) $n('barra').innerHTML=['mes','cartoes','pat','metas'].map(btBarra).join('')+`<button type="button" data-menu-mais aria-label="Mais telas" title="Mais">${N_MENU}</button>`;
 
 function folha(titulo,ops){
   const ant=document.activeElement,w=document.createElement('div');w.className='modal-fundo';
@@ -2272,7 +2477,7 @@ function janelaRelatorio(){
 }
 function menuMais(){
   const tela=(t,s)=>({i:icoAba(t),t:TITULOS[t],s,f:()=>irPara(t)});
-  folha('Mais',[tela('pat','Saldo dos bancos, mês a mês'),{i:ICO_PDF,t:'Gerar relatório',s:'Renda, gastos, reembolsos ou tudo em PDF',f:janelaRelatorio},tela('ajustes','Categorias, cor do app, conta e backup'),
+  folha('Mais',[tela('ano','Resultado do ano, mês a mês'),{i:ICO_PDF,t:'Gerar relatório',s:'Renda, gastos, reembolsos ou tudo em PDF',f:janelaRelatorio},tela('ajustes','Categorias, cor do app, conta e backup'),
     {i:document.querySelector('#eye svg').outerHTML,t:hide()?'Mostrar valores':'Esconder valores',s:hide()?'Os valores estão escondidos':'Troca os números por pontinhos',f:()=>$n('eye').click()}]);
 }
 document.addEventListener('click',e=>{
@@ -2283,7 +2488,7 @@ document.addEventListener('click',e=>{
 /* período no celular: o mês fica no topo; tocar abre a janela com o ano e os meses */
 const soAno=()=>['ano','metas','pat'].includes(tab);
 function janelaPeriodo(){
-  if(tab==='ajustes')return;
+  if(tab==='ajustes'||semPeriodo())return;
   const so=soAno(), ys=anos(), ini=ys[0], fimA=ys[ys.length-1]+1; let y=ano;
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   const seta=(d,l,off)=>`<button type="button" data-ano="${d}" aria-label="${l}" ${off?'disabled':''}>${svgN(d<0?'<path d="M15 6l-6 6 6 6"/>':'<path d="M9 6l6 6-6 6"/>')}</button>`;
@@ -2294,7 +2499,7 @@ function janelaPeriodo(){
       <div class="pj-grade">${so?ys.map(a=>`<button type="button" data-y="${a}" class="${a===ano?'on':''} ${a===HOJE_ANO?'hoje':''}">${a}</button>`).join('')
         :MES.map((n,i)=>{const c=Yy?calc(i,Yy):{n:0};return `<button type="button" data-m="${i}" aria-label="${MESL[i]} de ${y}" class="${y===ano&&i===cur?'on':''} ${y===HOJE_ANO&&i===today.getMonth()?'hoje':''}">${n}${c.n&&c.sobra<0?'<i title="Mês no vermelho"></i>':''}</button>`;}).join('')}</div>
       ${!so&&y===fimA?`<p class="note">${y} ainda não foi aberto. Escolha um mês para começar o ano.</p>`:''}
-      <div class="pj-pe"><button type="button" data-x>Cancelar</button><button type="button" data-hoje>${so?'Ano atual':'Mês atual'}</button></div></div>`;
+      <div class="pj-pe"><button type="button" class="cancela" data-x>Cancelar</button><button type="button" data-hoje>${so?'Ano atual':'Mês atual'}</button></div></div>`;
   };
   const fim=()=>{document.removeEventListener('keydown',k);w.remove();ant&&ant.isConnected&&ant.focus({preventScroll:true});}, k=e=>{if(e.key==='Escape')fim();};
   const ir=(a,m)=>{fim(); if(!anos().includes(a)){yr(a).keep=true;touch(cfgKey(a));} if(a!==ano)setAno(a); if(m!=null){cur=m;render();} voltarAoTopo();};
@@ -2313,12 +2518,13 @@ if($n('pMes')) $n('pMes').onclick=janelaPeriodo;
 function pintarNav(){
   if(!$n('pMes')) return; // página antiga em cache
   const aj=tab==='ajustes';
-  $n('pTela').textContent=tab==='mes'||aj?'Meu Bolso':TITULOS[tab];
-  $n('pTxt').textContent=aj?'Ajustes':soAno()?String(ano):`${MESL[cur]} ${ano}`;
-  $n('pMes').classList.toggle('fixo',aj);
+  const sp=semPeriodo();
+  $n('pTela').textContent=tab==='mes'||aj||sp?'Meu Bolso':TITULOS[tab];
+  $n('pTxt').textContent=aj?'Ajustes':sp?'Metas':soAno()?String(ano):`${MESL[cur]} ${ano}`;
+  $n('pMes').classList.toggle('fixo',aj||sp);
   document.body.classList.toggle('tem-saldo',!!document.querySelector('#view .kpi-saldo'));
   const tc=document.querySelector('meta[name="theme-color"]'); if(tc&&noCelular())tc.content=(CORES[settings().cor]||CORES.floresta).l[0];
-  const emMais=tab==='pat'||tab==='ajustes';
+  const emMais=tab==='ano'||tab==='ajustes';
   document.querySelectorAll('#barra button').forEach(b=>{const on=b.dataset.ir===tab||('menuMais' in b.dataset&&emMais);b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
 }
 /* ---------- lista do mês no celular: lançamentos soltos na tela, agrupados por dia; a fatura abre na própria lista ---------- */
@@ -2337,7 +2543,7 @@ function selo(x){
 }
 const valor=x=>`<b class="vv ${entra(x)?'pos':''}">${entra(x)?'+ ':''}${brl(x.valor)}</b>`;
 function item(x){
-  return `<div class="vl">${selo(x)}<div class="vmeio"><b class="vnome">${esc(x.desc)}</b>${valor(x)}<small class="vsubt">${esc(x.cat||x.tipo)}${x.obs?`<br>${esc(x.obs)}`:''}</small><div class="vac">${situ(x,`data-vp="${x._i}"`)}<button type="button" class="del edt" data-ve="${x._i}" aria-label="Editar ${esc(x.desc)}">${ICO_LAPIS}</button><button type="button" class="del" data-vx="${x._i}" aria-label="Excluir ${esc(x.desc)}">${ICO_LIXO}</button></div></div></div>`;
+  return `<div class="vl">${selo(x)}<div class="vmeio"><b class="vnome">${esc(x.desc)}</b>${valor(x)}<small class="vsubt">${esc(x.cat||x.tipo)}${metaTag(x)}${x.obs?`<br>${esc(x.obs)}`:''}</small><div class="vac">${situ(x,`data-vp="${x._i}"`)}<button type="button" class="del edt" data-ve="${x._i}" aria-label="Editar ${esc(x.desc)}">${ICO_LAPIS}</button><button type="button" class="del" data-vx="${x._i}" aria-label="Excluir ${esc(x.desc)}">${ICO_LIXO}</button></div></div></div>`;
 }
 function compra(x,k){
   const t=[x.total>1?`<span class="vt">Parcela ${x.parcela} de ${x.total}</span>`:'',x.assin?'<span class="vt">Assinatura</span>':'',x.terceiro?`<span class="vt vt-r">${ICO_REEMB}${esc(x.quem||'Outra pessoa')} devolve ${brl(vReemb(x))}</span>`:'',
