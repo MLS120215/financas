@@ -608,6 +608,80 @@ th.num .th-ord{flex-direction:row-reverse}
 .gr-deles summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-weight:600}
 .gr-deles summary b,.gr-v b{white-space:nowrap}
 @media (max-width:640px){.gr-tot{grid-template-columns:1fr 1fr}.gr-tot .gr-sua{grid-column:1/-1}}
+
+/* ===== Celular (até 899px): topo na cor do app com logo e mês, barra flutuante embaixo e botão + =====
+   No computador nada muda: estes elementos ficam escondidos. */
+.logo-m,.per,.barra,.flutua{display:none}
+@media (max-width:899px){
+.wrap{max-width:none;padding-top:0;padding-bottom:calc(150px + env(safe-area-inset-bottom));gap:12px}
+.topo+div,.topo .years,.topo .months,.topo .tabs,.topo .brand,.topo #statusTxt,.topo #eye,.addrow{display:none}
+.topo .iconbtn{width:44px;height:44px;border-radius:12px}
+.topo .tm-lua{color:#fff}.topo .tm-sol{color:#ffd166}
+.fmenu,.cp-menu{bottom:calc(10px + env(safe-area-inset-bottom))!important}
+.kpi-saldo{order:-1}.kpi-saldo *{color:inherit!important}.kpi-saldo .s,.kpi-saldo .l{opacity:.88}
+.barra{position:fixed;z-index:45;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 10px 30px -6px rgba(0,0,0,.35);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.barra button{border:0;background:none;color:var(--muted);display:grid;place-items:center;height:50px;border-radius:999px;cursor:pointer;transition:color .2s,background-color .2s}
+.barra button.on{color:var(--accent);background:var(--accent-soft)}
+.barra svg{width:24px;height:24px}
+.barra button:active,.flutua:active{transform:scale(.94)}
+.flutua{display:grid;position:fixed;z-index:45;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));width:56px;height:56px;border:0;border-radius:18px;background:var(--accent);color:var(--surface);place-items:center;box-shadow:0 8px 20px -4px rgba(0,0,0,.45);cursor:pointer}
+.flutua svg{width:26px;height:26px}
+  .topo,.topo.preso{background:var(--brand);border-image:none;color:#fff;margin:0 calc(-16px - env(safe-area-inset-right)) 0 calc(-16px - env(safe-area-inset-left));padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 12px calc(16px + env(safe-area-inset-left));border-radius:0 0 24px 24px}
+  .topo::after{display:none}
+  .topo header,.topo.preso header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;position:relative}
+  .topo .hright,.topo.preso .hright{margin:0}
+  .logo-m{display:block;width:44px;height:44px;border-radius:12px;box-shadow:0 0 0 1.5px rgba(255,255,255,.45)}
+  .status,.topo.preso .status{display:block;position:absolute;left:37px;top:-3px;pointer-events:none}
+  .status .dot{display:block;width:11px;height:11px;border:2px solid var(--brand);box-sizing:content-box}
+  .dot.ok{background:#7be0ae}.dot.busy{background:#f4bd55}.dot.err{background:#ff9a90}
+  .topo .iconbtn{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
+  .topo .iconbtn svg{width:21px;height:21px}
+  .per{display:flex;flex-direction:column;align-items:center;justify-content:center;justify-self:center;min-height:48px;max-width:100%;border:0;border-radius:12px;background:none;color:#fff;padding:2px 14px;cursor:pointer;font-family:var(--body)}
+  .per small{font-size:13px;opacity:.85;line-height:1.2}
+  .per span{display:flex;align-items:center;gap:6px;font:700 19px/1.25 var(--display);white-space:nowrap}
+  .per b{font:inherit}.per svg{width:20px;height:20px}
+  .per:active{background:rgba(255,255,255,.14)}
+  .per:focus-visible,.topo .iconbtn:focus-visible{outline-color:#fff}
+  .per.fixo{pointer-events:none}.per.fixo svg{display:none}
+  .tem-saldo .topo{border-radius:0}
+  .kpis>.kpi-saldo{grid-column:1/-1;margin:-12px -16px 4px;padding:6px 16px 20px;border:0;border-radius:0 0 24px 24px;background:var(--brand);color:#fff;text-align:center;align-items:center;box-shadow:0 -24px 0 var(--brand);transform:none!important}
+  .kpis>.kpi-saldo .l{font-size:14px}.kpis>.kpi-saldo .s{font-size:13px}
+  .kpis>.kpi-saldo .v{font-size:34px;font-weight:700}
+}
+/* folha que sobe */
+.op{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;width:100%;border:0;background:none;color:var(--ink);text-align:left;font:600 16px var(--body);padding:10px 6px;border-radius:12px;cursor:pointer}
+.op:hover,.op:focus-visible{background:var(--bg)}
+.op i{width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+.op svg{width:22px;height:22px}
+.op small{display:block;font:400 13px var(--body);color:var(--muted)}
+.folha{gap:4px}
+/* janela única de lançamento */
+.unica .sj-top{align-items:center}.unica .sj-top>div{flex:1}
+.unica .sj-x{width:40px;height:40px}
+.falar{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--accent);background:none;color:var(--accent);font:600 14px var(--body);border-radius:10px;height:40px;padding:0 12px;cursor:pointer}
+.falar svg{width:17px;height:17px}
+.onde .ccpick{margin-top:2px}
+.onde .ccopt span{min-height:44px;font-size:14px}
+.onde .ic{display:grid;color:var(--accent)}.onde .ic svg{width:20px;height:20px}
+.onde input:disabled+span{opacity:.4;cursor:not-allowed}
+.ondeinfo{background:var(--accent-soft);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:13px}
+/* janela de escolher o mês */
+.pj{padding:0;gap:0;overflow:hidden;border-radius:22px}
+.pj-topo{background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:space-between;min-height:68px;padding:8px 14px}
+.pj-topo h2{font-size:22px;flex:1;text-align:center;font-variant-numeric:tabular-nums}
+.pj-topo button{width:48px;height:48px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;cursor:pointer}
+.pj-topo button:disabled{opacity:.3;cursor:default}.pj-topo svg{width:22px;height:22px}
+.pj-topo button:focus-visible{outline-color:#fff}
+.pj-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:16px 14px 8px}
+.pj-grade button{position:relative;height:52px;border:1.5px solid transparent;border-radius:14px;background:none;color:var(--ink);font:600 16px var(--body);cursor:pointer}
+.pj-grade button:hover{background:var(--bg)}
+.pj-grade button.hoje{border-color:var(--accent)}
+.pj-grade button.on{background:var(--accent);color:var(--surface)}
+.pj-grade i{position:absolute;top:8px;right:9px;width:7px;height:7px;border-radius:50%;background:var(--bad)}
+.pj .note{padding:4px 18px}
+.pj-pe{display:flex;justify-content:flex-end;gap:4px;padding:4px 12px 12px}
+.pj-pe button{border:0;background:none;color:var(--accent);font:600 15px var(--body);min-height:46px;padding:0 14px;border-radius:12px;cursor:pointer}
+.pj-pe button:hover{background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -615,6 +689,8 @@ th.num .th-ord{flex-direction:row-reverse}
 <div class="wrap hidden">
   <div class="topo" id="topo">
   <header>
+    <img class="logo-m" src="icons/icon-192.png" alt="Meu Bolso">
+    <button type="button" class="per" id="pMes" aria-haspopup="dialog"><small id="pTela"></small><span><b id="pTxt"></b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>
     <div class="brand">
       <img src="icons/icon-192.png" alt="">
       <div>
@@ -641,9 +717,11 @@ th.num .th-ord{flex-direction:row-reverse}
   </nav>
   </div>
   <main id="view"></main>
+  <nav class="barra" id="barra" aria-label="Telas"></nav>
+  <button type="button" class="flutua" data-novo-menu aria-label="Adicionar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 </div>
 <input type="file" id="fileIn" accept="application/json,.json" class="hidden">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

@@ -2052,6 +2052,136 @@ let deferredPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(tab==='ajustes')render();});
 if(!PREVIEW&&'serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
 
+/* ============================================================
+   Navegação do celular (até 899px): barra flutuante, botão +, topo com o mês
+   e janela única de lançamento. No computador continua tudo como antes.
+   ============================================================ */
+const noCelular=()=>matchMedia('(max-width:899px)').matches;
+const $n=id=>document.getElementById(id);
+const TITULOS={mes:'Mês',cartoes:'Cartões',ano:'Ano',metas:'Metas',pat:'Patrimônio',ajustes:'Ajustes'};
+const svgN=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const N_MENU=svgN('<path d="M4 7h16M4 12h16M4 17h16"/>');
+const icoAba=t=>document.querySelector(`#tabs [data-tab="${t}"] svg`).outerHTML.replace('class="tab-ico"','');
+const irPara=t=>document.querySelector(`#tabs [data-tab="${t}"]`).click();
+
+const btBarra=t=>`<button type="button" data-ir="${t}" aria-label="${TITULOS[t]}" title="${TITULOS[t]}">${icoAba(t)}</button>`;
+if($n('barra')) $n('barra').innerHTML=['mes','cartoes','ano','metas'].map(btBarra).join('')+`<button type="button" data-menu-mais aria-label="Mais telas" title="Mais">${N_MENU}</button>`;
+
+function folha(titulo,ops){
+  const ant=document.activeElement,w=document.createElement('div');w.className='modal-fundo';
+  w.innerHTML=`<div class="modal modal-lista folha" role="dialog" aria-modal="true" aria-label="${titulo}"><div class="sj-top"><h2>${titulo}</h2><button type="button" class="sj-x" data-x aria-label="Fechar">×</button></div>${ops.map((o,i)=>`<button type="button" class="op" data-o="${i}"><i>${o.i}</i><span>${o.t}<small>${o.s}</small></span></button>`).join('')}</div>`;
+  const fim=()=>{document.removeEventListener('keydown',k);w.remove();ant&&ant.isConnected&&ant.focus();}, k=e=>{if(e.key==='Escape')fim();};
+  w.addEventListener('click',e=>{const o=e.target.closest('[data-o]');if(o){fim();ops[+o.dataset.o].f();}else if(e.target===w||e.target.closest('[data-x]'))fim();});
+  document.addEventListener('keydown',k);document.body.appendChild(w);w.querySelector('.op').focus({focusVisible:false});
+}
+/* ---------- uma janela só: o + abre o lançamento e a pessoa escolhe conta/dinheiro ou um dos cartões ----------
+   As janelas janelaNovo e janelaNovaCompra continuam valendo (com todas as regras delas). Aqui elas ganham o mesmo seletor no topo,
+   e trocar a escolha leva junto o que já foi preenchido. */
+const abreConta=janelaNovo, abreCartao=janelaNovaCompra;
+const ICO_CARTEIRA=svgN('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11M16 13.5h.01"/>');
+let MEM={};
+janelaNovo=function(){if(!noCelular())return abreConta();MEM={};montaJanela('');};
+janelaNovaCompra=function(id){if(!noCelular())return abreCartao(id);if(!CARTOES.length)return;MEM={};montaJanela(id||CCSEL||CARTOES[0].id);};
+function menuNovo(){ if(tab==='cartoes'&&CARTOES.length)janelaNovaCompra(); else janelaNovo(); }
+function guardar(w,cartao){
+  const v=i=>{const e=w.querySelector('#'+i);return e?(e.type==='checkbox'?e.checked:e.value):'';}, p=cartao?'nc':'n';
+  Object.assign(MEM,{desc:v(p+'Desc'),val:v(p+'Val'),cat:v(p+'Cat'),req:v(p+'Req'),quem:v(cartao?'ncQuem':'nRQuem'),rval:v(p+'RVal'),mais:v(p+'Mais')});
+  const d=v(p+'Data'); if(d!==w.dataset.dataIni)MEM.data=d;
+  if(cartao)MEM.parc=v('ncParc');
+}
+function montaJanela(card,troca){
+  if(card)abreCartao(card);else abreConta();
+  const w=[...document.querySelectorAll('.modal-fundo')].pop(), q=i=>w.querySelector('#'+i), p=card?'nc':'n';
+  const muda=(id,v)=>{const e=q(id);if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
+  w.classList.add('unica'); if(troca)w.style.animation='none';
+  w.dataset.dataIni=q(p+'Data').value;
+  w.querySelector('h2').textContent='Adicionar lançamento';
+  w.querySelector('[type=submit]').textContent='Adicionar';
+  w.querySelector('.sj-x').insertAdjacentHTML('beforebegin',`<button type="button" class="falar" data-falar>${ICO_MIC}Falar</button>`);
+  const op=(id,nome,ico,st='')=>`<label class="ccopt" style="${st}"><input type="radio" name="onde" value="${esc(id)}" ${id===card?'checked':''}><span>${ico}${esc(nome)}</span></label>`;
+  w.querySelector('.ed-grid').insertAdjacentHTML('afterbegin',`<div class="ed-full ed-lab onde"><span>Conta ou cartão?</span><div class="ccpick" role="radiogroup" aria-label="Conta ou cartão">
+    ${op('','Conta / dinheiro',`<b class="ic">${ICO_CARTEIRA}</b>`,'--c1:var(--accent)')}${CARTOES.map(k=>{const [,,c1,c2]=corCartao(k);return op(k.id,k.nome,'<i aria-hidden="true"></i>',`--c1:${c1};--c2:${c2}`);}).join('')}
+    </div></div>`);
+  const onde=w.querySelector('.onde');
+  if(card){ w.querySelector('[name=ncCartao]').closest('.ed-lab').hidden=true; q('ncPrev').classList.add('ondeinfo'); onde.after(q('ncPrev')); }
+  else{
+    onde.insertAdjacentHTML('afterend','<div class="note ed-full ondeinfo" id="nInfo"></div>');
+    const info=()=>{const t=q('nTipo').value, so=!!t&&t!=='Despesa';
+      onde.querySelectorAll('input').forEach(r=>{if(r.value)r.disabled=so;});
+      q('nInfo').textContent=so?'Os cartões só valem para despesas.':q('nPago').checked?`Sai do saldo de ${MESL[cur]} na hora.`:`Fica como "a pagar" em ${MESL[cur]}.`;};
+    q('nTipo').addEventListener('change',info); q('nPago').addEventListener('change',info); info();
+  }
+  if(troca){
+    if(!card)cpEscolher(q('nTipo').closest('.catpick'),'Despesa');
+    q(p+'Desc').value=MEM.desc; q(p+'Val').value=MEM.val;
+    if(MEM.data&&(card||(MEM.data>=limMes().min&&MEM.data<=limMes().max)))q(p+'Data').value=MEM.data;
+    if(MEM.cat)setCatPick(p+'Cat','Despesa',MEM.cat,true);
+    if(MEM.req){muda(p+'Req',true);q(card?'ncQuem':'nRQuem').value=MEM.quem;q(p+'RVal').value=MEM.rval;}
+    if(card&&MEM.parc)q('ncParc').value=MEM.parc;
+    q(p+'Mais').checked=!!MEM.mais;
+    q(p+'Val').dispatchEvent(new Event('input',{bubbles:true}));
+    onde.querySelector('input:checked').focus();
+  } else if(matchMedia('(pointer:coarse)').matches) document.activeElement.blur();   // no celular, o teclado não cobre a escolha
+  onde.addEventListener('change',e=>{
+    e.stopPropagation(); const novo=e.target.value;
+    if(card&&novo){card=novo;const r=[...w.querySelectorAll('[name=ncCartao]')].find(x=>x.value===novo);r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));return;}
+    guardar(w,!!card); w.querySelector('.sj-x').click(); montaJanela(novo,true);
+  });
+  w.querySelector('[data-falar]').addEventListener('click',()=>{w.querySelector('.sj-x').click();janelaVoz(card||undefined);});
+}
+function menuMais(){
+  const tela=(t,s)=>({i:icoAba(t),t:TITULOS[t],s,f:()=>irPara(t)});
+  folha('Mais',[tela('pat','Saldo dos bancos, mês a mês'),tela('ajustes','Categorias, cor do app, conta e backup'),
+    {i:document.querySelector('#eye svg').outerHTML,t:hide()?'Mostrar valores':'Esconder valores',s:hide()?'Os valores estão escondidos':'Troca os números por pontinhos',f:()=>$n('eye').click()}]);
+}
+document.addEventListener('click',e=>{
+  const c=s=>e.target.closest(s), ir=c('[data-ir]');
+  if(ir)irPara(ir.dataset.ir); else if(c('[data-novo-menu]'))menuNovo(); else if(c('[data-menu-mais]'))menuMais();
+});
+
+/* período no celular: o mês fica no topo; tocar abre a janela com o ano e os meses */
+const soAno=()=>['ano','metas','pat'].includes(tab);
+function janelaPeriodo(){
+  if(tab==='ajustes')return;
+  const so=soAno(), ys=anos(), ini=ys[0], fimA=ys[ys.length-1]+1; let y=ano;
+  const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
+  const seta=(d,l,off)=>`<button type="button" data-ano="${d}" aria-label="${l}" ${off?'disabled':''}>${svgN(d<0?'<path d="M15 6l-6 6 6 6"/>':'<path d="M9 6l6 6-6 6"/>')}</button>`;
+  const montar=()=>{
+    const Yy=Y[y];
+    w.innerHTML=`<div class="modal pj" role="dialog" aria-modal="true" aria-label="Escolher ${so?'o ano':'o mês'}">
+      <div class="pj-topo">${so?'<h2>Escolha o ano</h2>':seta(-1,'Ano anterior',y<=ini)+`<h2 aria-live="polite">${y}</h2>`+seta(1,'Próximo ano',y>=fimA)}</div>
+      <div class="pj-grade">${so?ys.map(a=>`<button type="button" data-y="${a}" class="${a===ano?'on':''} ${a===HOJE_ANO?'hoje':''}">${a}</button>`).join('')
+        :MES.map((n,i)=>{const c=Yy?calc(i,Yy):{n:0};return `<button type="button" data-m="${i}" aria-label="${MESL[i]} de ${y}" class="${y===ano&&i===cur?'on':''} ${y===HOJE_ANO&&i===today.getMonth()?'hoje':''}">${n}${c.n&&c.sobra<0?'<i title="Mês no vermelho"></i>':''}</button>`;}).join('')}</div>
+      ${!so&&y===fimA?`<p class="note">${y} ainda não foi aberto. Escolha um mês para começar o ano.</p>`:''}
+      <div class="pj-pe"><button type="button" data-x>Cancelar</button><button type="button" data-hoje>${so?'Ano atual':'Mês atual'}</button></div></div>`;
+  };
+  const fim=()=>{document.removeEventListener('keydown',k);w.remove();ant&&ant.isConnected&&ant.focus({preventScroll:true});}, k=e=>{if(e.key==='Escape')fim();};
+  const ir=(a,m)=>{fim(); if(!anos().includes(a)){yr(a).keep=true;touch(cfgKey(a));} if(a!==ano)setAno(a); if(m!=null){cur=m;render();} voltarAoTopo();};
+  w.addEventListener('click',e=>{
+    const c=s=>e.target.closest(s);
+    if(c('[data-ano]')){const d=+c('[data-ano]').dataset.ano;y+=d;montar();const b=w.querySelector(`[data-ano="${d}"]`);(b.disabled?w.querySelector('[data-x]'):b).focus();}
+    else if(c('[data-m]'))ir(y,+c('[data-m]').dataset.m);
+    else if(c('[data-y]'))ir(+c('[data-y]').dataset.y,null);
+    else if(c('[data-hoje]'))ir(HOJE_ANO,so?null:today.getMonth());
+    else if(e.target===w||c('[data-x]'))fim();
+  });
+  document.addEventListener('keydown',k); montar(); document.body.appendChild(w); (w.querySelector('.on')||w.querySelector('[data-x]')).focus();
+}
+if($n('pMes')) $n('pMes').onclick=janelaPeriodo;
+
+function pintarNav(){
+  if(!$n('pMes')) return; // página antiga em cache
+  const aj=tab==='ajustes';
+  $n('pTela').textContent=tab==='mes'||aj?'Meu Bolso':TITULOS[tab];
+  $n('pTxt').textContent=aj?'Ajustes':soAno()?String(ano):`${MESL[cur]} ${ano}`;
+  $n('pMes').classList.toggle('fixo',aj);
+  document.body.classList.toggle('tem-saldo',!!document.querySelector('#view .kpi-saldo'));
+  const tc=document.querySelector('meta[name="theme-color"]'); if(tc&&noCelular())tc.content=(CORES[settings().cor]||CORES.floresta).l[0];
+  const emMais=tab==='pat'||tab==='ajustes';
+  document.querySelectorAll('#barra button').forEach(b=>{const on=b.dataset.ir===tab||('menuMais' in b.dataset&&emMais);b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+}
+const renderTela=render; render=function(){renderTela();pintarNav();};
+
 /* ---------- início ---------- */
 applyLook();
 (function iniciar(){
