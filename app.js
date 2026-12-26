@@ -27,7 +27,8 @@ const CORES={
   vinho:{nome:'Vinho',l:['#7a2342','#f6e3ea'],d:['#e48aa8','#3a1c27']}};
 
 /* ---------- armazenamento local ---------- */
-const LS='fin.v1.';
+const TESTE=/\/teste\//.test(location.pathname);   // página de teste: dados separados, e nada pessoal sobe para a nuvem
+const LS=TESTE?'fin.teste.':'fin.v1.';
 function lsGet(k,def){try{const v=localStorage.getItem(LS+k);return v==null?def:JSON.parse(v);}catch(e){return def;}}
 function lsSet(k,v){try{localStorage.setItem(LS+k,JSON.stringify(v));return true;}catch(e){showBanner('O aparelho não deixou salvar os dados. Verifique se o navegador não está no modo anônimo.',true);return false;}}
 // docs: { key: {data, t (ms da última alteração), dirty} }
@@ -216,11 +217,11 @@ async function sync(){
       else if(loc&&loc.dirty&&rt===loc.t){ loc.dirty=false; }
     }
     // 2) enviar o que mudou aqui
-    const sobe=Object.keys(DOCS).filter(k=>DOCS[k].dirty);
+    const sobe=TESTE?[]:Object.keys(DOCS).filter(k=>DOCS[k].dirty), quando=Object.fromEntries(sobe.map(k=>[k,DOCS[k].t]));
     if(sobe.length){
       const body=sobe.map(k=>({user_id:AUTH.user_id,key:k,data:DOCS[k].data,updated_at:new Date(DOCS[k].t).toISOString()}));
       await api('/rest/v1/fin_docs?on_conflict=user_id,key',{method:'POST',headers:{...H,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)});
-      sobe.forEach(k=>{DOCS[k].dirty=false;});
+      sobe.forEach(k=>{if(DOCS[k]&&DOCS[k].t===quando[k])DOCS[k].dirty=false;});   // se mudou durante o envio, vai na próxima
     }
     saveDocs(); LAST_SYNC=Date.now(); lsSet('lastSync',LAST_SYNC);
     setStatus('ok','Sincronizado'); hideBanner();
@@ -735,7 +736,7 @@ function janelaEditarCartao(id){
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const nome=q('ekNome').value.trim(), fe=+q('ekFecha').value, ve=+q('ekVence').value, lt=q('ekLim').value.trim();
     if(!nome){avisoCampo(q('ekNome'),'Escreva o nome do cartão (ex.: Nubank).');return;}
-    if(CARTOES.some(z=>z.id!==id&&z.nome.toLowerCase()===nome.toLowerCase())){avisoCampo(q('ekNome'),'Já existe outro cartão com esse nome.');return;}
+    if(CARTOES.some(z=>z.id!==id&&(!z.dono||!window.CDONO||z.dono===CDONO)&&z.nome.toLowerCase()===nome.toLowerCase())){avisoCampo(q('ekNome'),'Já existe outro cartão com esse nome.');return;}
     if(!(fe>=1&&fe<=31&&Number.isInteger(fe))){avisoCampo(q('ekFecha'),'Escolha um dia de 1 a 31.');return;}
     if(!(ve>=1&&ve<=31&&Number.isInteger(ve))){avisoCampo(q('ekVence'),'Escolha um dia de 1 a 31.');return;}
     k.nome=nome; k.fecha=fe; k.vence=ve;
@@ -1805,7 +1806,7 @@ function calcMeta(M){
   return {...P,its,guard,prev,depMes,atras:Math.max(0,esperado-guard),fr:M.alvo?guard/M.alvo:0,st,media,chega};
 }
 const metaTag=x=>{const M=x.meta&&x.tipo==='Investimento'?metaDe(x.meta):null;return M?`<span class="mt-tag" style="--mc:${M.cor}">${mtIco(M.icone)}${esc(M.nome)}</span>`:'';};
-const semMeta=()=>{const l=[];cadaInvest((x,y,m,i)=>{if(!x.meta||!metaDe(x.meta))l.push({x,y,m,i});});return l.sort((a,b)=>(b.y*12+b.m)-(a.y*12+a.m)||(b.x.data||'').localeCompare(a.x.data||''));};
+let semMeta=()=>{const l=[];cadaInvest((x,y,m,i)=>{if(!x.meta||!metaDe(x.meta))l.push({x,y,m,i});});return l.sort((a,b)=>(b.y*12+b.m)-(a.y*12+a.m)||(b.x.data||'').localeCompare(a.x.data||''));};
 /* nome da meta com o desenho e a cor dela; na lista, mostra também quanto já foi guardado */
 function metaRot(id,lista){const M=metaDe(id);if(!M)return `<span class="mt-op"><i class="mt-ico mt-sem">${svgN('<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>')}</i><span>Nenhuma meta${lista?'<small>Conta só na Meta do ano</small>':''}</span></span>`;
   const c=lista&&calcMeta(M);return `<span class="mt-op" style="--mc:${M.cor}"><i class="mt-ico">${mtIco(M.icone)}</i><span>${esc(M.nome)}${lista?`<small>${brl(c.guard)} de ${brl(M.alvo)}</small>`:''}</span></span>`;}
@@ -2277,7 +2278,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{applyL
 /* ---------- instalação e modo offline ---------- */
 let deferredPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;if(tab==='ajustes')render();});
-if(!PREVIEW&&'serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
+if(!PREVIEW&&!TESTE&&'serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
 
 /* ============================================================
    Navegação do celular (até 899px): barra flutuante, botão +, topo com o mês
@@ -2378,7 +2379,7 @@ function pdfRelatorio(y,m,so){   // so: 'reembolsos' = só essa parte; vazio = r
   const TD=(xd,y0,t,tam,neg,cor)=>T(xd-pdfTxtW(t,tam,neg),y0,t,tam,neg,cor);
   const L=y0=>{c+=`0.85 0.88 0.86 RG 0.6 w 40 ${y0.toFixed(1)} m 555 ${y0.toFixed(1)} l S\n`;};
   const RET=(x,y0,w,hh,cor)=>{c+=`${cor} rg ${x.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${hh} re f\n`;};
-  const sub=so?'Reembolsos do mês':'Relatório completo';
+  const sub=(so?'Reembolsos do mês':'Relatório completo')+(window.VISAO_TXT?' · '+window.VISAO_TXT:'');
   const cabec=()=>{c='';
     if(!pags.length){RET(0,762,595,80,VD);RET(0,759,595,3,OURO);c+=pdfLogo(40,783,38);T(90,808,'Meu Bolso',20,true,'1 1 1');T(90,788,sub,11,false,'0.85 0.93 0.89');TD(555,808,hj,10,false,'0.85 0.93 0.89');yy=730;}
     else{RET(0,806,595,36,VD);RET(0,804,595,2,OURO);c+=pdfLogo(40,813,22);T(70,820,'Meu Bolso',12,true,'1 1 1');TD(555,820,`${sub} · ${mesTxt}`,9.5,false,'0.85 0.93 0.89');yy=778;}};
