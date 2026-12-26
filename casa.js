@@ -303,7 +303,7 @@ const sufB=d=>` (${d==='conj'?'conjunta':PES[d].n})`, nomeB=(b,y=ano)=>{const f=
 const minhaMeta=M=>(M.dono||'casa')==='casa'||M.dono===EU;
 const donoTxt=d=>d==='conj'||d==='casa'||!d?'Da casa':(x=>x[0].toUpperCase()+x.slice(1))(DE(esc(PES[d].n)));
 {const o=semMeta;semMeta=()=>VISAO==='meu'?o().filter(d=>d.x.autor===EU):o();}
-{const o=render;render=function(){escolheVisao();window.VISAO_TXT=`Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}`;const pes=VISAO==='meu',meu=pes&&(tab!=='metas'||METAV==='ano')&&tab!=='ajustes',R=S.months[cur],G=[],K=CARTOES,MT=METAS,BK=[];let idx=null;const BC=S.config.bancos;if(pes)METAS=MT.filter(minhaMeta);if(pes)for(const y in Y){BK.push([y,Y[y].config.bancos]);Y[y].config.bancos=Y[y].config.bancos.filter(b=>donoB(b,+y)===EU);}
+{const o=render;render=function(){escolheVisao();window.VISAO_TXT=`Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}`;window.PAT_INI=VISAO==='meu'?'':INI;const pes=VISAO==='meu',meu=pes&&(tab!=='metas'||METAV==='ano')&&tab!=='ajustes',R=S.months[cur],G=[],K=CARTOES,MT=METAS,BK=[];let idx=null;const BC=S.config.bancos;if(pes)METAS=MT.filter(minhaMeta);if(pes)for(const y in Y){BK.push([y,Y[y].config.bancos]);Y[y].config.bancos=Y[y].config.bancos.filter(b=>donoB(b,+y)===EU);}
   if(meu){idx=R.map((x,i)=>i).filter(i=>R[i].autor===EU);for(const y in Y)Y[y].months.forEach((l,m)=>{G.push([y,m,l,Y[y].cc[m].compras]);Y[y].months[m]=l.filter(x=>x.autor===EU);Y[y].cc[m].compras=Y[y].cc[m].compras.filter(x=>tab==='cartoes'?donoCartao(x.cartao)===EU:x.autor===EU);});CARTOES=K.filter(k=>(k.dono||EU)===EU);}
   try{o();}finally{METAS=MT;BK.forEach(([y,b])=>{Y[y].config.bancos=b;});if(meu){G.forEach(([y,m,l,c])=>{Y[y].months[m]=l;Y[y].cc[m].compras=c;});CARTOES=K;}}
   if(pendingRender)return;   // há um campo aberto: a tela não foi redesenhada agora
@@ -401,9 +401,6 @@ const ligar=w=>w.addEventListener('change',e=>{if(e.target.name==='csq')AUT=e.ta
 {const o=janelaDeposito;janelaDeposito=function(M){CT=!M.dono||M.dono==='casa'?'conj':EU;AUT=CT==='conj'&&VISAO!=='meu'?'casa':EU;o(M);const w=[...document.querySelectorAll('.modal-fundo')].pop();w.querySelector('.ed-chk').insertAdjacentHTML('beforebegin',contaSel('csCt',CT)+(CT==='conj'?quemSel(AUT,'Quem está colocando?'):''));ligar(w);};}
 /* na escolha de meta de um investimento, só as da casa e as minhas */
 {const o=cpMontar;cpMontar=function(box){if(box.dataset.kind!=='meta')return o(box);const T=METAS;METAS=T.filter(minhaMeta);try{o(box);}finally{METAS=T;}};}
-/* computador: as janelas de lançar também perguntam quem e de qual conta */
-{const o=janelaNovo;janelaNovo=function(){o();if(noCelular())return;AUT=EU;MAO=false;CT=VISAO==='meu'?EU:'conj';const w=[...document.querySelectorAll('.modal-fundo')].pop();w.querySelector('.ed-grid').insertAdjacentHTML('afterbegin',contaSel('csCt',CT).replace('Sai de qual conta?','Qual conta?')+quemSel(AUT,'Quem?'));w.addEventListener('change',e=>{if(e.target.id==='csCt')CT=e.target.value;if(e.target.id==='nTipo'&&e.target.value==='Renda'&&CT==='conj'){CT=nome(w.querySelector('#nDesc').value)||EU;w.querySelector('#csCt').value=CT;}});deQuem(w,'#nTipo','#nDesc');};
- const c=janelaNovaCompra;janelaNovaCompra=function(id){c(id);if(noCelular())return;AUT=EU;const w=[...document.querySelectorAll('.modal-fundo')].pop();if(!w)return;w.querySelector('.ed-grid').insertAdjacentHTML('afterbegin',quemSel(AUT,'Quem?'));MAO=false;deQuem(w,'#nTipo','#ncDesc',true);};}
 document.getElementById('view').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;const a=b.dataset.cs;if(a==='convite')casaConvite();else if(a==='membros')membros();else if(a==='saldos')janelaSaldos();else if(a==='enviar')janelaEntre(b.dataset.c);else if(a==='entre')janelaEntre(EU);else if(a==='ver'){VER=b.dataset.c;render();}});
 /* lançar falando: a conferência mostra a pessoa e a conta de cada item */
 {const o=janelaConferir;janelaConferir=function(it,t){o(it,t);if(antes(ano,cur))return;const w=[...document.querySelectorAll('.modal-fundo')].pop(),L=w.querySelector('.vz-lista');let n=0;
@@ -459,3 +456,5 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 /* ---------- liga a casa já guardada neste aparelho ---------- */
 if(CASA&&AUTH&&CASA.user===AUTH.user_id&&logado()){CASA_LIGADA=true;ligarCasa();casaRedesenha();}
 else if(CASA){CASA=null;lsSet('casa',null);}
+/* a primeira sincronização começa antes deste arquivo carregar: a da casa vai logo em seguida */
+if(syncOn())(function espera(n){if(syncing&&n<60)setTimeout(()=>espera(n+1),500);else casaRodar();})(0);

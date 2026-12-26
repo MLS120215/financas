@@ -1992,26 +1992,33 @@ function viewPat(){
   const varRow=`<tr><td style="white-space:nowrap">Variação no mês</td>${T.map((v,m)=>{const p=m?T[m-1]:decAnt;const d=v!=null&&p!=null?v-p:null;return `<td class="num ${d>0?'pos':d<0?'neg':''}">${d!=null?(d>0?'+':'')+brl0(d):'–'}</td>`;}).join('')}<td></td></tr>`;
   const invRow=`<tr><td style="white-space:nowrap">Investido no mês</td>${MES.map((_,m)=>{const v=calc(m).inv;return `<td class="num">${v?brl0(v):'–'}</td>`;}).join('')}<td></td></tr>`;
   const maior=last>=0?B.slice().sort((a,b)=>((C.patrimonio[b]||[])[last]||0)-((C.patrimonio[a]||[])[last]||0))[0]:null;
-  const dif=last>=0&&first>=0?T[last]-T[first]:null;
+  const dif=last>=0&&first>=0?T[last]-T[first]:null, SP=seriePat(), dT=SP.length>1?SP[SP.length-1].v-SP[0].v:null;
   return `<div style="display:flex;flex-direction:column;gap:16px">
   <div class="kpis k3">
     <div class="kpi hl"><span class="l">Patrimônio em ${last>=0?MESL[last]:'–'}</span><span class="v">${last>=0?brl(T[last]):'–'}</span><span class="s">soma dos saldos dos bancos</span></div>
-    <div class="kpi"><span class="l">Desde ${first>=0?MESL[first]:'–'}</span><span class="v ${dif<0?'neg':'pos'}">${dif!=null?(dif>=0?'+':'')+brl(dif):'–'}</span><span class="s">${dif!=null&&T[first]?pct(dif/T[first])+' de variação':''}</span></div>
+    <div class="kpi"><span class="l">Em ${ano}</span><span class="v ${dif<0?'neg':'pos'}">${dif!=null?(dif>=0?'+':'')+brl(dif):'–'}</span><span class="s">${dif!=null&&T[first]?`${pct(dif/T[first])} desde ${MESL[first].toLowerCase()}`:''}</span></div>
+    <div class="kpi"><span class="l">Desde o começo</span><span class="v ${dT<0?'neg':'pos'}">${dT!=null?(dT>=0?'+':'')+brl(dT):'–'}</span><span class="s">${dT!=null?`desde ${mesAno(SP[0]).toLowerCase()}`:''}</span></div>
     <div class="kpi"><span class="l">Maior saldo</span><span class="v">${maior?esc(maior):'–'}</span><span class="s">${last>=0?'em '+MESL[last]:''}</span></div>
   </div>
-  <section class="card"><h2>Evolução do patrimônio</h2><div class="chart"><canvas id="cPat" aria-label="Gráfico da evolução do patrimônio"></canvas></div></section>
+  <section class="card"><div class="row"><h2>Evolução do patrimônio</h2>${SP.length>12?`<div class="seg" role="group" aria-label="Período do gráfico">${[['tudo','Todo o período'],['12','Últimos 12 meses']].map(([k,t])=>`<button type="button" data-patper="${k}" class="${PATPER===k?'on':''}" aria-pressed="${PATPER===k}">${t}</button>`).join('')}</div>`:''}</div>${SP.length?`<div class="note">De ${MESL[SP[0].m].toLowerCase()} de ${SP[0].y} a ${MESL[SP[SP.length-1].m].toLowerCase()} de ${SP[SP.length-1].y}</div>`:''}<div class="chart"><canvas id="cPat" aria-label="Gráfico da evolução do patrimônio"></canvas></div></section>
   <section class="card"><div class="row"><h2>Saldo de cada banco no fim do mês</h2>
     <form id="bankForm" class="metaIn"><input id="bankName" placeholder="Nome do banco" style="width:160px;text-align:left" aria-label="Novo banco"><button class="btn ghost" type="submit">Adicionar banco</button></form></div>
   <div class="tbl"><table><thead>${head}</thead><tbody>${rows}${totRow}${varRow}${invRow}</tbody></table></div>
   <div class="note">Preencha o saldo no último dia de cada mês. Deixe em branco os meses que ainda não fecharam.</div></section></div>`;
 }
-function chartPat(){ if(!window.Chart) return;
-  const T=MES.map((_,m)=>totPat(S,m)); const ctx=document.getElementById('cPat'); const g=ctx.getContext('2d').createLinearGradient(0,0,0,280);
+/* evolução do patrimônio: todos os meses já lançados, de todos os anos */
+let PATPER='tudo';
+function seriePat(){const l=[];Object.keys(Y).map(Number).sort((a,b)=>a-b).forEach(y=>{for(let m=0;m<12;m++)if(!window.PAT_INI||monthKey(y,m)>=window.PAT_INI)l.push({y,m,v:totPat(Y[y],m)});});
+  const a=l.findIndex(x=>x.v!=null);if(a<0)return [];let b=l.length-1;while(l[b].v==null)b--;return l.slice(a,b+1);}
+const mesAno=x=>`${MES[x.m]}/${String(x.y).slice(2)}`;
+function chartPat(){ const ctx=document.getElementById('cPat'); if(!window.Chart||!ctx) return;
+  const T=seriePat(), L=PATPER==='12'?T.slice(-12):T, g=ctx.getContext('2d').createLinearGradient(0,0,0,280), n=L.length;
   const acc=tok('--accent'); g.addColorStop(0,acc+'55'); g.addColorStop(1,acc+'00');
-  const o=chartBase(); o.plugins.legend={display:false}; o.plugins.tooltip.callbacks.label=c=>brl(c.parsed.y); o.scales.y.beginAtZero=false;
-  const lastI=T.reduce((a,v,i)=>v!=null?i:a,-1);
-  charts.pat=new Chart(ctx,{type:'line',data:{labels:MES,datasets:[{data:T,borderColor:acc,backgroundColor:g,fill:true,tension:0,borderWidth:2.5,pointRadius:T.map((_,i)=>i===lastI?5:2.5),pointBackgroundColor:acc}]},options:o});
+  const o=chartBase(); o.plugins.legend={display:false}; o.plugins.tooltip.callbacks={title:c=>{const x=L[c[0].dataIndex];return `${MESL[x.m]} de ${x.y}`;},label:c=>{const i=c.dataIndex,p=i?L[i-1].v:null,v=c.parsed.y;return hide()?'••••':p==null||v==null?brl(v):[brl(v),`${v-p>=0?'+':''}${brl(v-p)} no mês`];}};
+  o.scales.y.beginAtZero=false; o.scales.x.ticks={...o.scales.x.ticks,autoSkip:true,autoSkipPadding:14,maxRotation:0}; o.interaction={mode:'index',intersect:false};
+  charts.pat=new Chart(ctx,{type:'line',data:{labels:L.map(mesAno),datasets:[{data:L.map(x=>x.v),spanGaps:true,borderColor:acc,backgroundColor:g,fill:true,tension:.25,borderWidth:2.5,pointRadius:L.map((_,i)=>i===n-1?5:n>30?0:2.5),pointHoverRadius:6,pointBackgroundColor:L.map((_,i)=>i===n-1?tok('--imp'):acc),pointBorderColor:acc}]},options:o});
 }
+document.addEventListener('click',e=>{const b=e.target.closest('[data-patper]');if(!b)return;PATPER=b.dataset.patper;render();});
 
 function viewAjustes(){
   const s=settings(), on=syncOn(), A=AUTH||{};
@@ -2308,8 +2315,8 @@ function folha(titulo,ops){
 const abreConta=janelaNovo, abreCartao=janelaNovaCompra;
 const ICO_CARTEIRA=svgN('<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11M16 13.5h.01"/>');
 let MEM={};
-janelaNovo=function(){if(!noCelular())return abreConta();MEM={};montaJanela('');};
-janelaNovaCompra=function(id){if(!noCelular())return abreCartao(id);if(!CARTOES.length)return;MEM={};montaJanela(id||CCSEL||CARTOES[0].id);};
+janelaNovo=function(){MEM={};montaJanela('');};
+janelaNovaCompra=function(id){if(!CARTOES.length)return;MEM={};montaJanela(id||CCSEL||CARTOES[0].id);};
 function menuNovo(){ janelaNovo(); }   // sempre começa em Conta / dinheiro
 /* nome com o desenho ao lado: carteira para a conta, cartãozinho colorido para cada cartão */
 function ondeRot(id){const k=CARTOES.find(z=>z.id===id);if(!k)return `<span class="onde-op"><b>${ICO_CARTEIRA}</b>Conta / dinheiro</span>`;const [,,c1,c2]=corCartao(k);return `<span class="onde-op"><i style="--c1:${c1};--c2:${c2}"></i>${esc(k.nome)}</span>`;}
@@ -2583,7 +2590,7 @@ function lista(){
   return (T.length?h:'<p class="note">Nenhum lançamento com esses filtros.</p>')+extras()+(manual?'<div class="banner">Este mês também tem uma fatura lançada à mão na categoria "Cartão de crédito". Se ela é a mesma fatura do cartão, apague a linha manual para não contar duas vezes.</div>':'');
 }
 function pintar(){
-  const box=document.getElementById('lanc'); if(tab!=='mes'||!box||!noCelular())return;
+  const box=document.getElementById('lanc'); if(tab!=='mes'||!box)return;
   if(!S.months[cur].length&&!S.cc[cur].compras.length&&!separadasNoMes(ano,cur).length)return;   // mês vazio: fica o aviso de sempre
   const card=box.closest('.card'); card.classList.add('vista');
   const cc=card.querySelector('.ccbox'); if(cc)cc.remove();
