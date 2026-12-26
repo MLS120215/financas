@@ -145,7 +145,7 @@ function casaSemear(donos){const EU=CASA.eu,B=CASA.base,ini=+CASA.inicio.slice(1
 /* ---------- encerrar ---------- */
 function casaDevolver(){const EU=CASA.eu,t=Date.now();for(const k in CASA.base.itens){if(!casaCoberta(k))continue;const p=parseKey(k),d=CasaSync.monta(k,CasaSync.vivos(CASA.base,k)),meu=l=>l.filter(x=>x.autor===EU).map(({autor,conta,...x})=>x);let n;
     if(p.cartoes)n={lista:d.lista.filter(x=>x.dono===EU)};else if(p.metas)n={lista:d.lista.filter(x=>x.dono===EU)};
-    else if(p.cfg){const b=d.bancos.filter(x=>(d.donos||{})[x]===EU);n={meta:d.meta,plan:d.plan,bancos:b,patrimonio:Object.fromEntries(b.filter(x=>d.patrimonio[x]).map(x=>[x,d.patrimonio[x]]))};}
+    else if(p.cfg){const b=d.bancos.filter(x=>(d.donos||{})[x]===EU);const fs=` (${CASA.nomes[EU]})`,ls=x=>x.endsWith(fs)&&!b.includes(x.slice(0,-fs.length))?x.slice(0,-fs.length):x;n={meta:d.meta,plan:d.plan,bancos:b.map(ls),patrimonio:Object.fromEntries(b.filter(x=>d.patrimonio[x]).map(x=>[ls(x),d.patrimonio[x]]))};}
     else if(p.cc){const c=meu(d.compras),f={};c.forEach(x=>{if(d.faturas[x.cartao]){const {conta,...r}=d.faturas[x.cartao];f[x.cartao]=r;}});n={ano:d.ano,mes:d.mes,compras:c,faturas:f};}
     else n={ano:d.ano,mes:d.mes,items:meu(d.items).filter(x=>x.tipo!=='Entre contas')};
     DOCS[k]={data:n,t,dirty:true};}saveDocs();}
@@ -234,7 +234,7 @@ function carimba(l,cc){l.forEach(x=>{if(x.autor&&(cc||x.conta))return;const i=VO
 {const o=touch;touch=function(k){const p=parseKey(k);if(!coberta(k))return o(k);
   let d;if(p.cartoes){CARTOES.forEach(c=>{if(!c.dono)c.dono=window.CDONO||EU;});d={lista:CARTOES};}
   else if(p.metas){METAS.forEach(z=>{if(!z.dono)z.dono=MDONO;});d={lista:METAS};}
-  else if(p.cfg){const c=yr(p.y).config;c.donos=c.donos||{};c.bancos.forEach(b=>{if(!c.donos[b])c.donos[b]=EU;});d=c;}
+  else if(p.cfg){const c=yr(p.y).config;c.donos=c.donos||{};c.bancos.forEach(b=>{if(!c.donos[b])c.donos[b]=donoB(b,p.y);});d=c;}
   else if(p.cc){const c=yr(p.y).cc[p.m];carimba(c.compras,true);d={compras:c.compras,faturas:c.faturas};}
   else{carimba(yr(p.y).months[p.m]);d={items:yr(p.y).months[p.m]};}
   CasaSync.gravou(B(),k,d);casaSalvar();scheduleSync();};}
@@ -297,7 +297,9 @@ document.addEventListener('change',e=>{if(e.target.name!=='csvis')return;e.targe
 /* "Só meu" = o que eu lancei; "Nossa casa" = a soma dos dois. São os mesmos lançamentos, vistos de dois jeitos */
 const donoCartao=id=>(CARTOES.find(k=>k.id===id)||{}).dono||EU;
 /* de quem é cada banco do Patrimônio */
-const donoB=(b,y=ano)=>y<INIA?EU:((Y[y]||{}).config||{donos:{}}).donos[b]||'conj';
+const donoB=(b,y=ano)=>{if(y<INIA)return EU;for(let a=y;a>=INIA;a--){const d=((Y[a]||{}).config||{}).donos;if(d&&d[b])return d[b];}return 'conj';};
+/* dois bancos com o mesmo nome (o Itaú de cada um): por dentro o segundo é "Itaú (Vitória)"; na tela aparece só "Itaú", com a marca do dono */
+const sufB=d=>` (${d==='conj'?'conjunta':PES[d].n})`, nomeB=(b,y=ano)=>{const f=sufB(donoB(b,y));return b.endsWith(f)?b.slice(0,-f.length):b;};
 const minhaMeta=M=>(M.dono||'casa')==='casa'||M.dono===EU;
 const donoTxt=d=>d==='conj'||d==='casa'||!d?'Da casa':(x=>x[0].toUpperCase()+x.slice(1))(DE(esc(PES[d].n)));
 {const o=semMeta;semMeta=()=>VISAO==='meu'?o().filter(d=>d.x.autor===EU):o();}
@@ -366,16 +368,20 @@ function telaCartoes(){const V=document.getElementById('view'),g=V.querySelector
 /* Patrimônio: nas pessoais, só os seus bancos; nas conjuntas, a soma de todos, com o dono de cada um */
 function telaPat(pes,BC){const V=document.getElementById('view'),vis=pes?BC.filter(b=>donoB(b)===EU):BC,k=V.querySelector('.kpis');
   V.querySelectorAll('[data-bank]').forEach(i=>{i.dataset.bank=BC.indexOf(vis[+i.dataset.bank]);});V.querySelectorAll('[data-delbank]').forEach(i=>{i.dataset.delbank=BC.indexOf(vis[+i.dataset.delbank]);});
-  if(!pes)V.querySelectorAll('tbody tr').forEach((t,i)=>{if(vis[i])t.cells[0].innerHTML=`<span class="cs-bk">${ctI(donoB(vis[i]))}${esc(vis[i])}</span>`;});
+  V.querySelectorAll('tbody tr').forEach((t,i)=>{if(vis[i])t.cells[0].innerHTML=pes?esc(nomeB(vis[i])):`<span class="cs-bk">${ctI(donoB(vis[i]))}${esc(nomeB(vis[i]))}</span>`;});
   const C=S.config,ul=[...Array(12).keys()].reverse().find(m=>BC.some(b=>(C.patrimonio[b]||[])[m]!=null)),sm=d=>BC.filter(b=>donoB(b)===d).reduce((a,b)=>a+(+((C.patrimonio[b]||[])[ul])||0),0),tot=sm('conj')+sm('m')+sm('v')||1;
-  k.insertAdjacentHTML('afterend',`<section class="card cs-contas"><h2>${pes?'Seus bancos':'Detalhamento do dinheiro do casal'}</h2>${pes?vis.map(b=>`<div class="cs-ct">${ctI(EU)}<span><b>${esc(b)}</b></span><b class="cs-v">${brl((C.patrimonio[b]||[])[ul]||0)}</b></div>`).join('')+'<div class="note">A conta conjunta aparece só nas finanças conjuntas, para não ser contada duas vezes.</div>'
-    :`<div class="cs-bar"><i style="width:${sm('conj')/tot*100}%;background:var(--accent)"></i><i style="width:${sm('m')/tot*100}%;background:${PES.m.c}"></i><i style="width:${sm('v')/tot*100}%;background:${PES.v.c}"></i></div>${[['conj','Dos dois'],['m',donoTxt('m')],['v',donoTxt('v')]].map(([d,n])=>`<div class="cs-ct">${ctI(d)}<span><b>${n}</b><small>${BC.filter(b=>donoB(b)===d).map(esc).join(', ')||'nenhum banco'}</small></span><b class="cs-v">${brl(sm(d))}</b></div>`).join('')}`}
+  if(pes)k.querySelectorAll('.v').forEach(e=>{if(vis.includes(e.textContent))e.textContent=nomeB(e.textContent);});
+  k.insertAdjacentHTML('afterend',`<section class="card cs-contas"><h2>${pes?'Seus bancos':'Detalhamento do dinheiro do casal'}</h2>${pes?vis.map(b=>`<div class="cs-ct">${ctI(EU)}<span><b>${esc(nomeB(b))}</b></span><b class="cs-v">${brl((C.patrimonio[b]||[])[ul]||0)}</b></div>`).join('')+'<div class="note">A conta conjunta aparece só nas finanças conjuntas, para não ser contada duas vezes.</div>'
+    :`<div class="cs-bar"><i style="width:${sm('conj')/tot*100}%;background:var(--accent)"></i><i style="width:${sm('m')/tot*100}%;background:${PES.m.c}"></i><i style="width:${sm('v')/tot*100}%;background:${PES.v.c}"></i></div>${[['conj','Dos dois'],['m',donoTxt('m')],['v',donoTxt('v')]].map(([d,n])=>`<div class="cs-ct">${ctI(d)}<span><b>${n}</b><small>${BC.filter(b=>donoB(b)===d).map(b=>esc(nomeB(b))).join(', ')||'nenhum banco'}</small></span><b class="cs-v">${brl(sm(d))}</b></div>`).join('')}`}
     <button type="button" class="btn cs-env" data-cs="saldos">Atualizar saldos do mês</button></section>`);
   const f=V.querySelector('#bankForm');if(f&&!pes)f.querySelector('button').insertAdjacentHTML('beforebegin',selApp(`<select class="field" id="csDono" aria-label="De quem é"><option value="conj">Dos dois</option><option value="m">${donoTxt('m')}</option><option value="v">${donoTxt('v')}</option></select>`));}
-document.addEventListener('submit',e=>{if(e.target.id!=='bankForm')return;const n=e.target.querySelector('#bankName').value.trim(),d=e.target.querySelector('#csDono');if(n&&ano>=INIA)S.config.donos[n]=d?d.value:EU;},true);
+document.addEventListener('submit',e=>{if(e.target.id!=='bankForm'||ano<INIA)return;e.preventDefault();e.stopImmediatePropagation();const i=e.target.querySelector('#bankName'),n=i.value.trim(),q=e.target.querySelector('#csDono'),d=q?q.value:EU,C=S.config;if(!n)return;
+  if(C.bancos.some(b=>donoB(b)===d&&limpo(nomeB(b))===limpo(n))){showBanner(d==='conj'?'A casa já tem um banco com esse nome.':d===EU?'Você já tem um banco com esse nome.':`${PES[d].n} já tem um banco com esse nome.`,true);return;}
+  let k=n;if(C.bancos.includes(k))k=n+sufB(d);for(let z=2;C.bancos.includes(k);z++)k=n+' '+z+sufB(d);
+  C.donos=C.donos||{};C.donos[k]=d;C.bancos.push(k);C.patrimonio[k]=Array(12).fill(null);touch(cfgKey(ano));i.blur();render();showBanner(`Banco "${n}" adicionado: ${d==='conj'?'dos dois':DE(PES[d].n)}.`);},true);
 function janelaSaldos(){const pes=VISAO==='meu',C=S.config,l=C.bancos.filter(b=>pes?donoB(b)===EU:true),h=new Date(),m=ano===h.getFullYear()?h.getMonth():11;
   const {w,fim}=janelaBase(`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="slT" novalidate><div class="sj-top"><div><h2 id="slT">Saldos de ${MESL[m]}</h2><div class="note">Quanto há em cada banco no fim do mês</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
-   <div class="ed-grid">${l.map((b,i)=>`<label class="ed-full"><span class="cs-bk">${ctI(donoB(b))}${esc(b)}</span><input class="field" data-sl="${i}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${(C.patrimonio[b]||[])[m]!=null?fmtMoeda(C.patrimonio[b][m]):''}"></label>`).join('')}</div>
+   <div class="ed-grid">${l.map((b,i)=>`<label class="ed-full"><span class="cs-bk">${ctI(donoB(b))}${esc(nomeB(b))}</span><input class="field" data-sl="${i}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${(C.patrimonio[b]||[])[m]!=null?fmtMoeda(C.patrimonio[b][m]):''}"></label>`).join('')}</div>
    <div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Salvar</button></div></form>`,noCelular()?'unica':'');
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();w.querySelectorAll('[data-sl]').forEach(i=>{const b=l[+i.dataset.sl],a=C.patrimonio[b]=C.patrimonio[b]||Array(12).fill(null);a[m]=i.value.trim()?parseBR(i.value):null;});touch(cfgKey(ano));fim();render();showBanner(`Saldos de ${MESL[m]} atualizados.`);});}
 /* Metas: da casa ou de uma pessoa */
