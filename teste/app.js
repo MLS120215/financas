@@ -736,7 +736,7 @@ function janelaEditarCartao(id){
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
     const nome=q('ekNome').value.trim(), fe=+q('ekFecha').value, ve=+q('ekVence').value, lt=q('ekLim').value.trim();
     if(!nome){avisoCampo(q('ekNome'),'Escreva o nome do cartão (ex.: Nubank).');return;}
-    if(CARTOES.some(z=>z.id!==id&&z.nome.toLowerCase()===nome.toLowerCase())){avisoCampo(q('ekNome'),'Já existe outro cartão com esse nome.');return;}
+    if(CARTOES.some(z=>z.id!==id&&(!z.dono||!window.CDONO||z.dono===CDONO)&&z.nome.toLowerCase()===nome.toLowerCase())){avisoCampo(q('ekNome'),'Já existe outro cartão com esse nome.');return;}
     if(!(fe>=1&&fe<=31&&Number.isInteger(fe))){avisoCampo(q('ekFecha'),'Escolha um dia de 1 a 31.');return;}
     if(!(ve>=1&&ve<=31&&Number.isInteger(ve))){avisoCampo(q('ekVence'),'Escolha um dia de 1 a 31.');return;}
     k.nome=nome; k.fecha=fe; k.vence=ve;
