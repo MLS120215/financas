@@ -1748,10 +1748,13 @@ function viewCartoes(){
     </section>`;
   };
   const ADD_SVG='<span aria-hidden="true">+</span>';
-  const KPIS=`<div class="kpis k3">
+  /* limite livre de todos os cartões da tela: a mesma conta do "Disponível" de cada um. Cartão estourado conta zero */
+  const comLim=CARTOES.filter(k=>k.limite), limTot=comLim.reduce((a,k)=>a+k.limite,0), limLivre=comLim.reduce((a,k)=>a+Math.max(0,k.limite-limiteUsado(k.id)),0), semLim=CARTOES.length-comLim.length;
+  const KPIS=`<div class="kpis k3 k4">
     <div class="kpi hl"><span class="l">Faturas de ${MESL[cur]}</span><span class="v">${brl(tot)}</span><span class="s">${fs.length} ${fs.length===1?'cartão':'cartões'} com compras</span></div>
     <div class="kpi"><span class="l">Ainda a pagar</span><span class="v ${apagar?'':'pos'}">${brl(apagar)}</span><span class="s">faturas não marcadas como pagas</span></div>
     <div class="kpi"><span class="l">Parcelas futuras</span><span class="v">${brl(futuro)}</span><span class="s">já comprometido nos próximos meses</span></div>
+    <div class="kpi"><span class="l">Limite disponível</span><span class="v">${comLim.length?brl(limLivre):'–'}</span><span class="s">${comLim.length?`de ${brl(limTot)} em ${comLim.length} ${comLim.length===1?'cartão':'cartões'}${semLim?` · ${semLim} sem limite informado`:''}`:'informe o limite no lápis do cartão'}</span></div>
   </div>`;
   if(!CCSEL){
     return `<div style="display:flex;flex-direction:column;gap:16px">

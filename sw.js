@@ -1,6 +1,6 @@
 /* Service worker: deixa o app abrir rápido e sem internet.
    Ao publicar uma versão nova, aumente VERSAO aqui e o ?v= no index.html (os dois com o mesmo número). */
-const N = 45, VERSAO = 'financas-v' + N;
+const N = 46, VERSAO = 'financas-v' + N;
 const COM_VERSAO = ['./app.js', './casa.js', './desk.js'].map(a => a + '?v=' + N);
 const APP = ['./', './index.html', ...COM_VERSAO, './manifest.webmanifest',
   './icons/icon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
   // Supabase e qualquer outro serviço: sempre direto na rede, nunca em cache
   if (url.origin !== location.origin && !EXTERNOS.includes(url.hostname)) return;
   if (url.origin === location.origin) {
-    // app.js?v=45 e parecidos: o que já está no aparelho abre na hora. Versão nova tem outro número, então vem da rede
+    // app.js?v=46 e parecidos: o que já está no aparelho abre na hora. Versão nova tem outro número, então vem da rede
     if (/[?&]v=\d+/.test(url.search)) {
       e.respondWith(caches.match(req).then(r => r || fetch(req).then(x => guarda(req, x)).catch(() => reserva(req))));
       return;
