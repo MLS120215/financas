@@ -48,18 +48,19 @@ const CasaSync=(()=>{
   function aEnviar(B){const o=[];for(const k in B.itens)for(const i in B.itens[k]){const a=B.itens[k][i];if(a.s)o.push({doc:k,id:i,data:a.x?null:a.d,apagado:!!a.x,t:a.t});}return o;}
   function enviado(B,l){l.forEach(r=>{const a=(B.itens[r.doc]||{})[r.id];if(a&&a.t===r.t)delete a.s;});}   // se mudou durante o envio, continua marcado
 
-  /* uma rodada: baixa o que mudou, junta e envia só os lançamentos alterados */
-  async function rodada(B,casa,api,H){const N=1000,F='casa_itens?select=doc,id,data,apagado,t,atualizado_em&casa_id=eq.'+casa;
-    /* volta 5 min: cobre quem gravou ao mesmo tempo */
-    const desde=B.ate?new Date(Date.parse(B.ate)-300000).toISOString():null,mud=new Set();
-    for(let o=0;;o+=N){const l=await api('/rest/v1/'+F+(desde?'&atualizado_em=gte.'+encodeURIComponent(desde):'')+`&order=doc,id&limit=${N}&offset=${o}`,{headers:H})||[];
-      chegou(B,l).forEach(k=>mud.add(k));if(l.length<N)break;}
-    const env=aEnviar(B);
+  /* envia só os lançamentos alterados. O banco recusa sozinho uma edição mais velha que a dele, então pode ir primeiro */
+  async function envia(B,casa,api,H){const env=aEnviar(B);
     for(let i=0;i<env.length;i+=500){const l=env.slice(i,i+500);
       await api('/rest/v1/casa_itens?on_conflict=casa_id,doc,id',{method:'POST',headers:{...H,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(l.map(r=>({casa_id:casa,...r})))});
       enviado(B,l);}
-    return mud;}
-  return {partes,monta,nova,vivos,gravou,chegou,aEnviar,enviado,rodada,txt};
+    return env.length;}
+  /* baixa só o que mudou desde a última vez. A cada minuto volta 5 min, para cobrir quem gravou ao mesmo tempo */
+  async function baixa(B,casa,api,H,volta=300000){const N=1000,F='casa_itens?select=doc,id,data,apagado,t,atualizado_em&casa_id=eq.'+casa,L=[];
+    const desde=!B.ate?'':volta?'&atualizado_em=gte.'+encodeURIComponent(new Date(Date.parse(B.ate)-volta).toISOString()):'&atualizado_em=gt.'+encodeURIComponent(B.ate);
+    for(let o=0;;o+=N){const l=await api('/rest/v1/'+F+desde+`&order=doc,id&limit=${N}&offset=${o}`,{headers:H})||[];L.push(...l);if(l.length<N)break;}
+    return L;}
+  async function rodada(B,casa,api,H){await envia(B,casa,api,H);return chegou(B,await baixa(B,casa,api,H));}
+  return {partes,monta,nova,vivos,gravou,chegou,aEnviar,enviado,envia,baixa,rodada,txt};
 })();
 /* ============================================================
    Parte que roda para todos: descobre se a pessoa participa de uma casa.
@@ -80,24 +81,41 @@ async function casaBuscar(){const l=await api('/rest/v1/casa_membros?select=casa
 function casaAdotar(c){CASA=Object.assign({base:CasaSync.nova()},CASA&&CASA.id===c.id?CASA:{},c);casaSalvar();if(!CASA_LIGADA){CASA_LIGADA=true;ligarCasa();}casaNomes();}
 function casaRedesenha(){hydrate();S=yr(ano);render();}
 function casaSair(){CASA=null;lsSet('casa',null);lsSet('casaVisao','meu');location.reload();}
-const casaOcupado=()=>{const a=document.activeElement;return !!document.querySelector('.modal-fundo')||!!(a&&a.closest&&a.closest('#view')&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.type!=='file');};
 const casaPendente=()=>!!CASA&&CasaSync.aEnviar(CASA.base).length>0;
-let casaIndo=false, casaT=null, casaViu=0;
-async function casaRodar(){
-  if(!syncOn()||!online()||casaIndo)return;
-  if(CASA&&casaOcupado()){clearTimeout(casaT);casaT=setTimeout(casaRodar,3000);return;}   // ninguém perde o que está digitando
-  if(!CASA&&casaViu&&Date.now()-casaViu<600000)return;                                     // quem usa sozinho: só de vez em quando
-  casaIndo=true;const tinha=!!CASA;
-  try{const c=await casaBuscar();casaViu=Date.now();
-    if(!c){if(tinha)await casaAcabou();return;}
-    const nova=!CASA||CASA.id!==c.id,chegou=!nova&&(CASA.nomes.m!==c.nomes.m||CASA.nomes.v!==c.nomes.v);casaAdotar(c);
-    const mud=await CasaSync.rodada(CASA.base,CASA.id,api,await casaH());casaSalvar();
-    if(casaPendente())scheduleSync();else setStatus('ok','Sincronizado');
-    if(mud.size||nova||chegou)casaRedesenha();
-    if(chegou)showBanner(`${CASA.nomes[c.eu==='m'?'v':'m']} entrou na gestão conjunta. Escolha "Finanças conjuntas" em Ajustes.`);
-  }catch(e){if(tinha)setStatus('err','Não sincronizou — salvo no aparelho');}
-  finally{casaIndo=false;}}
-{const o=sync;sync=async function(){await o();await casaRodar();};}
+let casaIndo=null, casaT=null, casaViu=0, casaVolta=0, casaDeNovo=false, casaUso=Date.now();
+pendeFora=casaPendente;
+function casaRodar(){
+  if(!syncOn()||!online())return Promise.resolve();
+  if(casaIndo){casaDeNovo=true;return casaIndo;}
+  if(!CASA&&casaViu&&Date.now()-casaViu<600000)return Promise.resolve();                   // quem usa sozinho: só de vez em quando
+  casaIndo=casaPasso().finally(()=>{casaIndo=null;if(casaDeNovo){casaDeNovo=false;if(casaPendente())scheduleSync();}});
+  return casaIndo;}
+const casaDepois=()=>{clearTimeout(casaT);casaT=setTimeout(casaRodar,3000);};
+async function casaPasso(){const tinha=!!CASA;
+  try{const H=await casaH();
+    /* 1. o que foi lançado aqui sobe primeiro, mesmo com uma janela aberta */
+    if(CASA&&casaViu&&casaPendente()){try{await CasaSync.envia(CASA.base,CASA.id,api,H);}catch(e){casaViu=0;throw e;}finally{casaSalvar();}if(!casaPendente())setStatus('ok','Sincronizado');}
+    /* 2. a casa ainda existe? quem faz parte? (ao abrir e a cada minuto; enquanto a outra pessoa não entra, sempre) */
+    let nova=false,entrou=false;
+    if(!CASA||!CASA.nomes.m||!CASA.nomes.v||Date.now()-casaViu>60000){
+      const c=await casaBuscar();
+      if(!c){casaViu=Date.now();if(tinha)await casaAcabou();return;}
+      if(CASA&&ocupado()){casaDepois();return;}
+      casaViu=Date.now();nova=!CASA||CASA.id!==c.id;entrou=!nova&&(CASA.nomes.m!==c.nomes.m||CASA.nomes.v!==c.nomes.v);casaAdotar(c);
+      if(entrou)showBanner(`${CASA.nomes[c.eu==='m'?'v':'m']} entrou na gestão conjunta. Para ver, toque em "Finanças pessoais", no alto da tela.`);
+      if(casaPendente()){await CasaSync.envia(CASA.base,CASA.id,api,H);casaSalvar();}}
+    /* 3. o que a outra pessoa lançou. Só entra na tela se ninguém estiver no meio de uma edição */
+    if(!nova&&!entrou&&ocupado()){casaDepois();return;}
+    const larga=Date.now()-casaVolta>55000,B=CASA.base,l=await CasaSync.baixa(B,CASA.id,api,H,larga?300000:0);
+    if(!nova&&ocupado()){if(l.length)casaDepois();if(entrou)casaRedesenha();return;}
+    const mud=CasaSync.chegou(B,l);if(larga)casaVolta=Date.now();if(l.length)casaSalvar();
+    if(casaPendente())scheduleSync();else if(!syncing)setStatus('ok','Sincronizado');
+    if(mud.size||nova||entrou)casaRedesenha();
+  }catch(e){if(e.status===401&&AUTH){AUTH.access_token=null;lsSet('auth',AUTH);}if(tinha)setStatus('err','Não sincronizou — salvo no aparelho');}}
+{const o=sync;sync=async function(){await Promise.all([o(),casaRodar()]);};}
+/* com o app aberto, procura novidades da outra pessoa a cada 5 segundos (20 se ninguém mexe há 2 minutos). A pergunta é bem pequena */
+['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{casaUso=Date.now();},{passive:true,capture:true}));
+let casaBate=0;setInterval(()=>{casaBate++;if(CASA&&CASA.nomes.m&&CASA.nomes.v&&casaViu&&!casaIndo&&document.visibilityState==='visible'&&!ocupado()&&(Date.now()-casaUso<120000||casaBate%4===0))casaRodar();},5000);
 /* ---------- criar, convidar e entrar ---------- */
 const casaMeses=()=>{const h=new Date(),n=[0,1,2].map(i=>new Date(h.getFullYear(),h.getMonth()+i,1));return n.map((d,i)=>`<option value="${monthKey(d.getFullYear(),d.getMonth())}" ${i===(h.getDate()>5?1:0)?'selected':''}>${MESL[d.getMonth()]} de ${d.getFullYear()}</option>`).join('');};
 const casaTopo=(t,s)=>`<div class="sj-top"><div><h2>${t}</h2>${s?`<div class="note">${s}</div>`:''}</div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>`;
@@ -180,6 +198,7 @@ const ctN=id=>esc((CTS.find(c=>c[0]===id)||CTS[0])[1]), av=k=>`<i class="cs-av" 
 const quemI=k=>k==='casa'?ctI('casa'):av(k), quemN=k=>k==='casa'?'Dos dois':esc((PES[k]||PES.m).n);
 const ICO_TROCA=svgN('<path d="M7 4L3.500 7.500 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7"/>'.replace(/\.500/g,'.5'));
 const ctI=id=>id==='conj'||id==='casa'?`<i class="cs-av cs-dois">${av('m')}${av('v')}</i>`:av(id);
+const ICO_EU=svgN('<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.6-4 3.7-6 7.5-6s6.9 2 7.5 6"/>'), ICO_NOS=svgN('<circle cx="9" cy="8" r="3.4"/><path d="M2.5 19.5c.5-3.6 3-5.5 6.5-5.5s6 1.9 6.5 5.5M15.5 4.9a3.4 3.4 0 0 1 0 6.2M18 14.5c2 .8 3.2 2.5 3.5 5"/>');
 let CT='conj', AUT=EU, VER='', ESCOLHA=lsGet('casaVisao','meu'), VISAO=ESCOLHA;
 const escolheVisao=()=>{VISAO=!juntos()||((tab==='mes'||tab==='cartoes')&&antes(ano,cur))||((tab==='ano'||tab==='pat'||(tab==='metas'&&METAV==='ano'))&&ano<INIA)?'meu':ESCOLHA;};
 /* quanto entrou e saiu de cada conta em um mês */
@@ -292,7 +311,31 @@ function membros(){const pode=!!Y[INIA],c=pode?Y[INIA].config:{bancos:[],donos:{
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const g=yr(INIA).config;g.iniciais={};w.querySelectorAll('[data-in]').forEach(x=>{const v=x.value.trim()?parseBR(x.value):0;if(v)g.iniciais[x.dataset.in]=v;});
     w.querySelectorAll('[data-dn]').forEach(x=>{g.donos[c.bancos[+x.dataset.dn]]=x.value;});touch(cfgKey(INIA));fim();render();showBanner('Contas da casa atualizadas.');});
   w.querySelector('[data-fimcasa]').addEventListener('click',()=>{fim();casaEncerrar();});}
-document.addEventListener('change',e=>{if(e.target.name!=='csvis')return;e.target.blur();ESCOLHA=e.target.value;lsSet('casaVisao',ESCOLHA);if(ESCOLHA==='casa'&&antes(ano,cur)){ano=INIA;cur=+INI.slice(6)-1;S=yr(ano);}irPara('mes');voltarAoTopo();showBanner(ESCOLHA==='casa'?'Agora você está vendo as finanças conjuntas.':'Agora você está vendo as suas finanças pessoais.');});
+/* trocar entre pessoais e conjuntas com um toque: fica na mesma tela e no mesmo mês */
+let VOLTA=null;
+function trocaVisao(v){if(!juntos()||v===VISAO)return;if(document.activeElement)document.activeElement.blur();ESCOLHA=v;lsSet('casaVisao',v);VER='';METASEL='';CCSEL='';let av='';
+  const fora=(tab==='mes'||tab==='cartoes')?antes(ano,cur):(tab==='ano'||tab==='pat'||tab==='metas')&&ano<INIA;
+  if(v==='casa'&&fora){VOLTA={ano,cur};ano=INIA;cur=+INI.slice(6)-1;S=yr(ano);VOLTA.k=ano+'-'+cur;av=`As finanças conjuntas começam em ${MESL[cur].toLowerCase()} de ${INIA}.`;}
+  else if(v==='meu'&&VOLTA&&VOLTA.k===ano+'-'+cur){ano=VOLTA.ano;cur=VOLTA.cur;S=yr(ano);VOLTA=null;}
+  render();voltarAoTopo();if(av)showBanner(av);}
+/* a linha "Finanças conjuntas" tem uma setinha, como a do mês: abre um menu pequeno com as duas opções */
+const visBt=document.createElement('button');visBt.type='button';visBt.id='visBt';visBt.setAttribute('aria-haspopup','menu');visBt.setAttribute('aria-expanded','false');
+let visMenu=null;const largo=matchMedia('(min-width:1200px)');largo.addEventListener('change',()=>{fechaVis();pintaVis();});
+function fechaVis(foco){if(!visMenu)return;visMenu.remove();visMenu=null;visBt.setAttribute('aria-expanded','false');if(foco)visBt.focus();}
+function abreVis(){visMenu=document.createElement('div');visMenu.className='vis-menu';visMenu.setAttribute('role','menu');visMenu.setAttribute('aria-label','Qual parte do dinheiro ver');
+  visMenu.innerHTML=[['meu',ICO_EU,'Finanças pessoais','Só o que é seu'],['casa',ICO_NOS,'Finanças conjuntas',`${esc(CASA.nomes.m)} e ${esc(CASA.nomes.v)}`]].map(([v,i,t,s])=>`<button type="button" role="menuitemradio" aria-checked="${v===VISAO}" class="${v===VISAO?'on':''}" data-visao="${v}">${i}<span><b>${t}</b><small>${s}</small></span>${v===VISAO?ICO_OK:''}</button>`).join('');
+  document.body.appendChild(visMenu);const r=visBt.getBoundingClientRect(),w=visMenu.offsetWidth,rail=!noCelular()&&!largo.matches,x=rail?r.right+10:noCelular()?r.left+r.width/2-w/2:r.left;
+  visMenu.style.left=Math.max(10,Math.min(innerWidth-w-10,x))+'px';visMenu.style.top=(rail?r.top:r.bottom+4)+'px';visBt.setAttribute('aria-expanded','true');visMenu.querySelector('.on').focus({focusVisible:false});}
+visBt.addEventListener('click',()=>visMenu?fechaVis():abreVis());
+document.addEventListener('click',e=>{if(!visMenu)return;const b=e.target.closest('.vis-menu [data-visao]');if(b){fechaVis(true);trocaVisao(b.dataset.visao);}else if(!visBt.contains(e.target))fechaVis();});
+document.addEventListener('keydown',e=>{if(!visMenu)return;if(e.key==='Escape')fechaVis(true);else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const l=[...visMenu.children];l[(l.indexOf(document.activeElement)+1)%2].focus();}else if(e.key==='Tab')fechaVis();});
+addEventListener('scroll',()=>fechaVis(),{passive:true});
+function pintaVis(){const cab=document.querySelector('#topo header'),mc=noCelular()?null:document.querySelector('.lado .ld-marca'),sim=juntos();cab.classList.toggle('com-vis',sim&&!mc);if(mc)mc.classList.toggle('com-vis',sim);
+  if(!sim){visBt.remove();return;}
+  if(!mc){if(visBt.nextElementSibling!==$n('pMes'))$n('pMes').before(visBt);}else if(largo.matches){const d=mc.querySelector('div');if(visBt.parentNode!==d)d.append(visBt);}else if(visBt.previousElementSibling!==mc)mc.after(visBt);
+  visBt.innerHTML=`${VISAO==='meu'?ICO_EU:ICO_NOS}<span>${mc?'':'Meu Bolso - '}Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}</span><svg class="seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  visBt.setAttribute('aria-label',`Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}. Trocar`);}
+document.addEventListener('change',e=>{if(e.target.name!=='csvis')return;const v=e.target.value;tab='mes';trocaVisao(v);if(!antes(ano,cur)||v==='meu')showBanner(v==='casa'?'Agora você está vendo as finanças conjuntas.':'Agora você está vendo as suas finanças pessoais.');});
 /* aba Mês: contas, quem trouxe e quem gastou, e filtro por pessoa */
 /* "Só meu" = o que eu lancei; "Nossa casa" = a soma dos dois. São os mesmos lançamentos, vistos de dois jeitos */
 const donoCartao=id=>(CARTOES.find(k=>k.id===id)||{}).dono||EU;
@@ -306,6 +349,7 @@ const donoTxt=d=>d==='conj'||d==='casa'||!d?'Da casa':(x=>x[0].toUpperCase()+x.s
 {const o=render;render=function(){escolheVisao();window.VISAO_TXT=`Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}`;window.PAT_INI=VISAO==='meu'?'':INI;const pes=VISAO==='meu',meu=pes&&(tab!=='metas'||METAV==='ano')&&tab!=='ajustes',R=S.months[cur],G=[],K=CARTOES,MT=METAS,BK=[];let idx=null;const BC=S.config.bancos;if(pes)METAS=MT.filter(minhaMeta);if(pes)for(const y in Y){BK.push([y,Y[y].config.bancos]);Y[y].config.bancos=Y[y].config.bancos.filter(b=>donoB(b,+y)===EU);}
   if(meu){idx=R.map((x,i)=>i).filter(i=>R[i].autor===EU);for(const y in Y)Y[y].months.forEach((l,m)=>{G.push([y,m,l,Y[y].cc[m].compras]);Y[y].months[m]=l.filter(x=>x.autor===EU);Y[y].cc[m].compras=Y[y].cc[m].compras.filter(x=>tab==='cartoes'?donoCartao(x.cartao)===EU:x.autor===EU);});CARTOES=K.filter(k=>(k.dono||EU)===EU);}
   try{o();}finally{METAS=MT;BK.forEach(([y,b])=>{Y[y].config.bancos=b;});if(meu){G.forEach(([y,m,l,c])=>{Y[y].months[m]=l;Y[y].cc[m].compras=c;});CARTOES=K;}}
+  pintaVis();
   if(pendingRender)return;   // há um campo aberto: a tela não foi redesenhada agora
   if(meu)document.querySelectorAll('#lanc [data-ve],#lanc [data-vp],#lanc [data-vx]').forEach(b=>['ve','vp','vx'].forEach(k=>{if(k in b.dataset)b.dataset[k]=idx[+b.dataset[k]];}));
   if(meu&&tab==='mes')document.querySelectorAll('#lanc tr[data-i]').forEach(t=>{t.dataset.i=idx[+t.dataset.i];});
@@ -417,16 +461,50 @@ document.getElementById('view').addEventListener('click',e=>{const b=e.target.cl
     el.__q=()=>({desc:g('desc').value.trim(),valor:parseBR(g('valor').value),conta:ct.value,autor:VISAO==='meu'?EU:el.querySelector(`[name=${i}]:checked`).value});};
   const todos=()=>L.querySelectorAll('.vz-item').forEach(poe);todos();new MutationObserver(todos).observe(L,{childList:true});
   w.querySelector('form').addEventListener('submit',()=>{VOZ=[...L.querySelectorAll('.vz-item')].map(e=>e.__q());setTimeout(()=>{VOZ=[];},0);},true);};}
-/* relatórios e a janela de reembolsos seguem a visão aberta */
-function comVisao(f){if(VISAO!=='meu')return f();const G=[];for(const y in Y)Y[y].months.forEach((l,m)=>{G.push([y,m,l,Y[y].cc[m].compras]);Y[y].months[m]=l.filter(x=>x.autor===EU);Y[y].cc[m].compras=Y[y].cc[m].compras.filter(x=>x.autor===EU);});
-  try{return f();}finally{G.forEach(([y,m,l,c])=>{Y[y].months[m]=l;Y[y].cc[m].compras=c;});}}
-{const a=pdfRelatorio,b=pdfRenda,c=pdfGastoReal,d=itensReembolso;pdfRelatorio=(...x)=>comVisao(()=>a(...x));pdfRenda=(...x)=>comVisao(()=>b(...x));pdfGastoReal=(...x)=>comVisao(()=>c(...x));itensReembolso=(...x)=>comVisao(()=>d(...x));}
+/* Relatórios, "Ver" e janela de reembolsos: valem para a visão escolhida e para o MÊS pedido (antes da casa, é sempre pessoal) */
+let DENTRO=false;
+const visaoMes=(y,m,v)=>!juntos()||antes(y,m)?'meu':v||ESCOLHA;
+function soVisao(y,m,f,v){if(DENTRO)return f();const q=visaoMes(y,m,v),G=[],K=[],A=VISAO;DENTRO=true;VISAO=q;
+  if(q==='meu')for(const a in Y){const z=Y[a];K.push([z,z.config.bancos]);z.config.bancos=z.config.bancos.filter(b=>donoB(b,+a)===EU);z.months.forEach((l,i)=>{G.push([z,i,l,z.cc[i].compras]);z.months[i]=l.filter(x=>x.autor===EU);z.cc[i].compras=z.cc[i].compras.filter(x=>x.autor===EU);});}
+  try{return f();}finally{G.forEach(([z,i,l,c])=>{z.months[i]=l;z.cc[i].compras=c;});K.forEach(([z,b])=>{z.config.bancos=b;});VISAO=A;DENTRO=false;}}
+const deN=k=>k==='casa'||k==='conj'||!k?'dos dois':DE((PES[k]||PES.m).n), ctTxt=k=>k==='conj'?'conta conjunta':'conta '+deN(k);
+function montaRel(y,m,v){const q=visaoMes(y,m,v),an=antes(y,m),cs=q==='casa',L=yr(y).months[m],CC=yr(y).cc[m].compras,s=an?null:saldosContas(y,m),va=an?null:saldosContas(m?y:y-1,m?m-1:11);
+  const som=f=>L.reduce((a,x)=>a+(f(x)?+x.valor||0:0),0),ent=L.filter(x=>x.tipo==='Entre contas'&&(cs||x.de===EU||x.para===EU)),k=cs?'conj':EU;
+  const bt=(z,ic,t)=>`<button type="button" data-rlv="${z}" class="${q===z?'on':''}" aria-pressed="${q===z}">${ic}${t}</button>`;
+  return {txt:cs?'Finanças conjuntas':'Finanças pessoais',casal:cs,nomes:`${CASA.nomes.m} e ${CASA.nomes.v}`,arq:cs?'conjuntas':'pessoais',
+    saldo:an?null:{t:cs?'Na conta conjunta':'Na sua conta',v:s[k],antes:va[k]},
+    enviado:an||cs?null:som(x=>x.tipo==='Entre contas'&&x.de===EU&&x.para==='conj'),
+    aPagar:an||cs?null:som(x=>!x.pago&&x.conta===EU&&(x.tipo==='Despesa'||x.tipo==='Investimento')),
+    dono:x=>an||!x?'':cs?deN(x.autor)+(x.conta&&!eVale(x.tipo)&&x.conta!==(x.autor==='casa'?'conj':x.autor)?', '+ctTxt(x.conta):''):x.conta==='conj'?'conta conjunta':'',
+    banco:(b,a)=>({n:nomeB(b,a),d:cs?(t=>t[0].toUpperCase()+t.slice(1))(deN(donoB(b,a))):''}),
+    troca:()=>!juntos()?'':an?`<p class="note rl-an">As finanças conjuntas começam em ${MESL[+INI.slice(6)-1].toLowerCase()} de ${INIA}. Este mês é só seu.</p>`:`<div class="vis-seg rl-vis" role="group" aria-label="Relatório de quais finanças">${bt('meu',ICO_EU,'Pessoais')}${bt('casa',ICO_NOS,'Conjuntas')}</div>`,
+    secoes:an?null:P=>{
+      if(cs){const comp=CC.map(x=>({...x,tipo:'Despesa'})),soma=(l,f)=>l.reduce((a,x)=>a+(f(x)?+x.valor||0:0),0),T3=(t,f)=>{const v=['casa','m','v'].map(p=>[p,f(p)]),z=v.reduce((a,x)=>a+x[1],0);P.grupo(t,P.V(z));v.forEach(([p,n])=>{P.cabe(20);const y0=P.y(),N=p==='casa'?'Dos dois':PES[p].n;P.T(48,y0,pdfCorta(N,10,150),10);P.RET(205,y0-1,220,9,'0.91 0.94 0.92');if(z>0&&n>0)P.RET(205,y0-1,Math.max(2,220*n/z),9,p==='casa'?'0.122 0.373 0.275':p==='m'?'0.145 0.388 0.922':'0.753 0.149 0.478');P.TD(465,y0,pct(z>0?n/z:0),9.5,false,'0.3 0.36 0.33');P.TD(547,y0,P.V(n),10,true);P.desce(20);});P.desce(6);};
+        const vl=soma(L,x=>eVale(x.tipo));P.titulo('De cada um',null,'Quem trouxe o dinheiro e de quem são os gastos (antes dos reembolsos).');
+        T3(vl>0.004?'Quem trouxe, com o vale':'Quem trouxe',p=>soma(L,x=>(x.tipo==='Renda'||eVale(x.tipo))&&x.autor===p));T3('De quem são os gastos',p=>soma(L.concat(comp),x=>x.tipo==='Despesa'&&x.autor===p));
+        P.titulo('Onde está o dinheiro',P.V(s.conj+s.m+s.v),'O que há em cada conta, com a sobra dos meses anteriores.');
+        CTS.forEach(c=>P.linha(c[1],c[0]==='conj'?'paga as contas da casa':s[c[0]]>0.004?'falta enviar para a conjunta':'tudo já enviado',P.V(s[c[0]])));}
+      if(ent.length){P.titulo('Entre contas',null,'Dinheiro que só mudou de lugar: não é renda nem gasto.');ent.forEach(x=>P.linha(`${(t=>t[0].toUpperCase()+t.slice(1))(ctTxt(x.de))} para ${ctTxt(x.para)}`,x.data?fmtData(x.data):'',P.V(x.valor)));}
+    }};}
+comVisaoDe=(y,m,f,v)=>{if(REL)return f();REL=montaRel(y,m,v);try{return soVisao(y,m,f,v);}finally{REL=null;}};
+{const a=pdfRelatorio,b=pdfRenda,c=pdfGastoReal,p=pdfReembolso;pdfRelatorio=(y,m,...x)=>comVisaoDe(y,m,()=>a(y,m,...x));pdfRenda=(y,m)=>comVisaoDe(y,m,()=>b(y,m));pdfGastoReal=(y,m)=>comVisaoDe(y,m,()=>c(y,m));pdfReembolso=(y,m,q)=>comVisaoDe(y,m,()=>p(y,m,q));
+ const d=itensReembolso,e=rendaItens,g=gastoRealItens;itensReembolso=(y,m)=>soVisao(y,m,()=>d(y,m));rendaItens=(y,m)=>soVisao(y,m,()=>e(y,m));gastoRealItens=(y,m)=>soVisao(y,m,()=>g(y,m));}
 /* o backup leva também o que é da casa */
 {const o=exportar;exportar=function(){const D=DOCS,N={};for(const k in D)if(!coberta(k))N[k]=D[k];for(const k in B().itens)N[k]={data:CasaSync.monta(k,CasaSync.vivos(B(),k))};DOCS=N;try{o();}finally{DOCS=D;}};}
 casaCoberta=coberta;casaNomes=nomes;casaMembros=membros;
 
 }
 document.head.insertAdjacentHTML('beforeend',`<style>
+.vis-seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:14px;background:rgba(255,255,255,.14)}.vis-seg[hidden]{display:none}
+.vis-seg button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;border:0;border-radius:11px;background:none;color:inherit;font:600 15px var(--body);cursor:pointer;padding:0 6px}.vis-seg svg{width:19px;height:19px;flex:none}
+.vis-seg button.on{background:var(--imp-soft);color:var(--imp-tx)}.vis-seg button:active{transform:scale(.98)}
+.rl-vis{background:var(--bg);color:var(--muted)}.rl-an{margin:0;text-align:center}
+#visBt{display:flex;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:#fff;font:500 13px/1.2 var(--body);cursor:pointer;border-radius:10px;white-space:nowrap}#visBt>svg{width:20px;height:20px;flex:none}#visBt>svg:not(.seta){display:none}#visBt .seta{width:16px;height:16px;color:var(--imp);transition:transform .15s}#visBt[aria-expanded=true] .seta{transform:rotate(180deg)}#visBt:active{background:rgba(255,255,255,.14)}#visBt:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.vis-menu{position:fixed;z-index:60;min-width:244px;padding:6px;border-radius:16px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px -8px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px;animation:visA .14s ease-out}@keyframes visA{from{opacity:0;transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.vis-menu{animation:none}}
+.vis-menu button{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 12px;border:0;border-radius:11px;background:none;color:inherit;text-align:left;font-family:var(--body);cursor:pointer}.vis-menu button:hover{background:var(--bg)}.vis-menu button.on{background:var(--imp-soft);color:var(--imp-tx)}.vis-menu svg{width:21px;height:21px;flex:none}.vis-menu span{flex:1}.vis-menu b{display:block;font-size:15px;font-weight:600}.vis-menu small{display:block;font-size:13px;opacity:.8}
+@media (max-width:899px){.topo header.com-vis,.topo.preso header.com-vis{row-gap:0}.com-vis>.logo-m,.com-vis>.hright{grid-row:1/3}.com-vis>.hright{grid-column:3}#visBt{grid-column:2;grid-row:1;justify-self:center;min-height:32px;padding:4px 10px 2px}.com-vis>#pMes{grid-column:2;grid-row:2;min-height:36px;padding-top:0}.com-vis #pTela{display:none}}
+@media (min-width:900px){.ld-marca.com-vis #ldVis{display:none}.ld-marca #visBt{padding:4px 6px;margin:0 0 -4px -6px}}
+@media (min-width:900px) and (max-width:1199px){.lado>#visBt{width:56px;height:40px;margin:-10px 0 -8px}.lado>#visBt span{display:none}#visBt>svg:not(.seta){display:block}}
 .cs-av{width:22px;height:22px;border-radius:50%;background:var(--p);color:#fff;display:inline-grid;place-items:center;font:700 12px/1 var(--body);font-style:normal;flex:none}
 .cs-dois{width:auto;background:none;display:inline-flex;border-radius:0}.cs-dois .cs-av+.cs-av{margin-left:-4px;box-shadow:0 0 0 2px var(--surface)}
 .cs-op{gap:10px}.onde-op.cs-op i{height:22px}.onde-op.cs-op .cs-av:not(.cs-dois){width:22px;border-radius:50%;background:var(--p)}.onde-op.cs-op .cs-dois{width:auto;background:none}
@@ -456,5 +534,5 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 /* ---------- liga a casa já guardada neste aparelho ---------- */
 if(CASA&&AUTH&&CASA.user===AUTH.user_id&&logado()){CASA_LIGADA=true;ligarCasa();casaRedesenha();}
 else if(CASA){CASA=null;lsSet('casa',null);}
-/* a primeira sincronização começa antes deste arquivo carregar: a da casa vai logo em seguida */
-if(syncOn())(function espera(n){if(syncing&&n<60)setTimeout(()=>espera(n+1),500);else casaRodar();})(0);
+/* ao abrir: a casa sincroniza junto com as pessoais, sem esperar */
+casaRodar();
