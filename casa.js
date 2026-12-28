@@ -187,6 +187,16 @@ document.addEventListener('click',e=>{if(e.target.id==='csCriar'){if(!online()){
 if(TESTE)addEventListener('load',()=>{const d=document.createElement('div');d.textContent='VERSÃO DE TESTE';d.style.cssText='position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:999;background:#b45309;color:#fff;font:700 10px/1 sans-serif;padding:3px 10px;border-radius:0 0 8px 8px;pointer-events:none';document.body.appendChild(d);});
 /* ---------- camada da casa: só é ligada para quem participa de uma gestão conjunta ----------
    'm' = quem criou a casa; 'v' = quem entrou com o código */
+/* saldo sempre à vista: ao rolar, ele fica preso embaixo do topo e mostra quanto mudou (para todos: sozinho, pessoais e conjuntas) */
+let ULT=null, DIF=0, DT=0;
+function saldoPreso(v,rot){let f=document.getElementById('csFix');if(!f){f=document.createElement('div');f.id='csFix';f.setAttribute('aria-live','polite');document.getElementById('topo').appendChild(f);addEventListener('scroll',verPreso,{passive:true});addEventListener('resize',verPreso);}
+  const ch=rot+ano+'-'+cur;if(ULT&&ULT.ch===ch&&Math.abs(ULT.v-v)>0.004){DIF=Math.round((v-ULT.v)*100)/100;clearTimeout(DT);DT=setTimeout(()=>{DIF=0;const d=f.querySelector('.cs-dif');if(d)d.remove();},3500);}else if(!ULT||ULT.ch!==ch)DIF=0;ULT={ch,v};
+  f.innerHTML=`<span>${rot}</span><b class="${v<0?'neg':''}">${brl(v)}</b>${DIF?`<em class="cs-dif ${DIF<0?'men':'mai'}">${DIF<0?'−':'+'} ${brl(Math.abs(DIF))}</em>`:''}`;verPreso();}
+function verPreso(){const f=document.getElementById('csFix'),k=document.querySelector('.kpi-saldo .v');if(f)f.classList.toggle('on',!!k&&tab==='mes'&&noCelular()&&k.getBoundingClientRect().bottom<document.getElementById('topo').getBoundingClientRect().bottom+4);}
+/* sozinho, ou em um mês de antes da gestão conjunta: prende o mesmo valor que está no alto da tela */
+function presoDoTopo(){const k=document.querySelector('#view .kpi-saldo');if(pendingRender||tab!=='mes'||!k){verPreso();return;}
+  saldoPreso(saldoMes(cur).saldo,k.querySelector('.l').textContent);}
+{const o=render;render=function(){o();if(!CASA_LIGADA)presoDoTopo();};}
 function ligarCasa(){
 const EU=CASA.eu, OUTRO=EU==='m'?'v':'m', DE=n=>(/a$/i.test(n)?'da ':'do ')+n;
 const PES={m:{n:'',c:'#2563eb'},v:{n:'',c:'#c0267a'}}, CTS=[['conj','Conta conjunta'],['m',''],['v','']];
@@ -354,14 +364,14 @@ const donoTxt=d=>d==='conj'||d==='casa'||!d?'Da casa':(x=>x[0].toUpperCase()+x.s
   if(meu)document.querySelectorAll('#lanc [data-ve],#lanc [data-vp],#lanc [data-vx]').forEach(b=>['ve','vp','vx'].forEach(k=>{if(k in b.dataset)b.dataset[k]=idx[+b.dataset[k]];}));
   if(meu&&tab==='mes')document.querySelectorAll('#lanc tr[data-i]').forEach(t=>{t.dataset.i=idx[+t.dataset.i];});
   if(tab==='pat')telaPat(pes,BC); if(tab==='metas')telaMetas(pes); if(tab==='cartoes'&&!pes)telaCartoes();
-  $n('h1').innerHTML=`Meu Bolso <span class="cs-h1">- Finanças ${pes?'pessoais':'conjuntas'}</span>`;const t=$n('pTela');if(t)t.innerHTML=`<span class="cs-id">Meu Bolso - Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}</span>`;verPreso();if(tab!=='mes'||antes(ano,cur)||!document.querySelector('#view .kpis'))return;
+  $n('h1').innerHTML=`Meu Bolso <span class="cs-h1">- Finanças ${pes?'pessoais':'conjuntas'}</span>`;const t=$n('pTela');if(t)t.innerHTML=`<span class="cs-id">Meu Bolso - Finanças ${VISAO==='meu'?'pessoais':'conjuntas'}</span>`;if(tab==='mes'&&antes(ano,cur))presoDoTopo();else verPreso();if(tab!=='mes'||antes(ano,cur)||!document.querySelector('#view .kpis'))return;
   const ks=document.querySelector('.kpi-saldo');
   const s=saldosContas(),L=S.months[cur],som=f=>L.concat(S.cc[cur].compras.map(x=>({...x,tipo:'Despesa'}))).filter(f).reduce((a,x)=>a+(+x.valor||0),0),k=document.querySelector('#view .kpis');
   if(meu){const env=som(x=>x.tipo==='Entre contas'&&x.de===EU&&x.para==='conj'),v=s[EU];ks.querySelector('.l').textContent='Na sua conta agora';{const pd=som(x=>!x.pago&&x.conta===EU&&(x.tipo==='Despesa'||x.tipo==='Investimento')),e=ks.querySelector('.s');if(e)e.textContent=pd>0?`${brl(pd)} ainda a pagar`:'nada a pagar';}ks.querySelector('.v').textContent=brl(v);sobraTxt(ks,EU);{const c=L.filter(x=>x.pago&&x.autor!==EU&&x.conta===EU&&x.tipo!=='Entre contas'&&!eVale(x.tipo)).reduce((a,x)=>a+(x.tipo==='Despesa'||x.tipo==='Investimento'?-1:1)*(+x.valor||0),0);if(Math.abs(c)>.004)ks.insertAdjacentHTML('beforeend',`<span class="s">${c>0?'inclui':'já desconta'} ${brl(Math.abs(c))} que não ${c>0?'é só seu':'é gasto só seu'}</span>`);}
     k.querySelectorAll('.kpi:not(.kpi-saldo)').forEach(e=>{const b=e.querySelector('button');if(b)b.remove();const l=e.querySelector('.l');if(l.textContent.trim().startsWith('Sobra')){l.textContent='Enviado para a casa';e.querySelector('.v').textContent=brl(env);e.querySelector('.s').textContent='para a conta conjunta';}else if(l.textContent.trim().startsWith('Renda'))l.textContent='Sua renda';else if(l.textContent.trim().startsWith('Gasto'))l.textContent='Seus gastos';});
     {const lc=document.querySelector('#view .grid2>.card'),as=document.querySelector('#view .grid2>aside>.card');(noCelular()?lc:as||lc).insertAdjacentHTML('afterend',`<section class="card cs-contas cs-falta"><div class="cs-ct">${av(EU)}<span><b>${v>0.004?'Falta enviar para a casa':'Tudo já foi para a casa'}</b><small>o que você lança aqui também entra nas finanças conjuntas</small></span>${v>0.004?`<button type="button" class="btn cs-env" data-cs="enviar" data-c="${EU}">Enviar</button>`:''}</div></section>`);}}
   const ren=p=>som(x=>x.tipo==='Renda'&&x.autor===p),gas=p=>som(x=>x.tipo==='Despesa'&&x.autor===p);
-  bxTab(L,meu);saldoPreso(ks,meu?s[EU]:s.conj,meu);
+  bxTab(L,meu);saldoPreso(meu?s[EU]:s.conj,meu?'Na sua conta':'Na conta conjunta');
   if(!meu){const ou=Math.round((s.m+s.v)*100)/100,z=[...ks.querySelectorAll('.s')].find(e=>/tudo recebido/i.test(e.textContent)),tx=ou>0.004?`+ ${brl(ou)} nas contas de vocês, falta enviar`:'tudo já enviado para a conjunta';
     ks.querySelector('.l').textContent='Na conta conjunta agora';ks.querySelector('.v').textContent=brl(s.conj);sobraTxt(ks,'conj');if(z)z.textContent=tx;else ks.insertAdjacentHTML('beforeend',`<span class="s">${tx}</span>`);}
   if(!meu)document.querySelector('#view .grid2>aside>.card').insertAdjacentHTML('afterend',`<section class="card cs-contas cs-onde"><h2>Onde está o dinheiro</h2>${CTS.map(c=>{const v=s[c[0]],f=c[0]!=='conj'&&v>0.004;return `<div class="cs-ct">${ctI(c[0])}<span><b>${c[1]}</b><small>${c[0]==='conj'?'paga as contas da casa':f?'falta enviar':'tudo já enviado'}</small></span><b class="cs-v">${brl(v)}</b>${f?`<button type="button" class="btn cs-env" data-cs="enviar" data-c="${c[0]}">Enviar</button>`:''}</div>`;}).join('')}<div class="cs-tot"><span>Total dos dois</span><b>${brl(s.conj+s.m+s.v)}</b></div><button type="button" class="btn ghost" data-cs="entre">Passar entre contas</button></section>`);
@@ -380,16 +390,10 @@ const donoTxt=d=>d==='conj'||d==='casa'||!d?'Da casa':(x=>x[0].toUpperCase()+x.s
     e.querySelector('.vl').insertAdjacentHTML('afterend',`<div class="cs-fi">Só ${VER==='casa'?'o que é dos dois':'o que é '+DE(quemN(VER))}. A fatura inteira é ${brl(z(l))}.</div>`);});
   bx.querySelectorAll('.vdia').forEach(d=>{if(!d.querySelector('.vl'))d.remove();});};}
 /* computador: quem e de qual conta, em cada linha da tabela */
-/* saldo sempre à vista: ao rolar, ele fica preso embaixo do topo e mostra quanto mudou */
 function sobraTxt(ks,c){const v=vemDeAntes()[c];if(Math.abs(v)>.004)ks.insertAdjacentHTML('beforeend',`<span class="s cs-sobra">${v>0?'inclui':'já desconta'} ${brl(Math.abs(v))} que ${v>0?'veio':'faltou'} de antes</span>`);}
 /* um total dividido entre o que é dos dois, de um e do outro */
 function partes3(t,f,nota){const v={casa:f('casa'),m:f('m'),v:f('v')},z=v.casa+v.m+v.v||1,cor={casa:'var(--accent)',m:PES.m.c,v:PES.v.c},K=['casa','m','v'];
   return `<div class="cs-par">${t?`<div class="cs-pt"><b>${t}</b><span>${brl(v.casa+v.m+v.v)}</span></div>`:''}<div class="cs-bar">${K.filter(k=>v[k]>0).map(k=>`<i style="width:${v[k]/z*100}%;background:${cor[k]}"></i>`).join('')}</div><div class="cs-p3">${K.map(k=>`<span>${quemI(k)}<span>${quemN(k)}</span><b>${brl(v[k])}</b></span>`).join('')}</div>${nota?`<div class="note cs-nt">${nota}</div>`:''}</div>`;}
-let ULT=null, DIF=0, DT=0;
-function saldoPreso(ks,v,meu){let f=$n('csFix');if(!f){f=document.createElement('div');f.id='csFix';f.setAttribute('aria-live','polite');$n('topo').appendChild(f);addEventListener('scroll',verPreso,{passive:true});addEventListener('resize',verPreso);}
-  const ch=VISAO+ano+'-'+cur;if(ULT&&ULT.ch===ch&&Math.abs(ULT.v-v)>0.004){DIF=Math.round((v-ULT.v)*100)/100;clearTimeout(DT);DT=setTimeout(()=>{DIF=0;const d=f.querySelector('.cs-dif');if(d)d.remove();},3500);}else if(!ULT||ULT.ch!==ch)DIF=0;ULT={ch,v};
-  f.innerHTML=`<span>${meu?'Na sua conta':'Na conta conjunta'}</span><b class="${v<0?'neg':''}">${brl(v)}</b>${DIF?`<em class="cs-dif ${DIF<0?'men':'mai'}">${DIF<0?'−':'+'} ${brl(Math.abs(DIF))}</em>`:''}`;verPreso();}
-function verPreso(){const f=$n('csFix'),k=document.querySelector('.kpi-saldo .v');if(f)f.classList.toggle('on',!!k&&tab==='mes'&&noCelular()&&k.getBoundingClientRect().bottom<$n('topo').getBoundingClientRect().bottom+4);}
 /* computador: a mesma filtragem nas faturas da aba Mês */
 {const o=blocoFaturasMes;blocoFaturasMes=function(){const c=S.cc[cur],T=c.compras;if(VISAO==='meu'||!VER)return o();c.compras=T.filter(x=>x.autor===VER);try{return o();}finally{c.compras=T;}};}
 function bxFat(meu){document.querySelectorAll('#view .ccfat').forEach(e=>{const c=e.querySelector('[data-card]').dataset.card,n=e.querySelector('.note'),l=S.cc[cur].compras.filter(x=>x.cartao===c),t=l.reduce((a,x)=>a+(+x.valor||0),0);
@@ -536,3 +540,4 @@ if(CASA&&AUTH&&CASA.user===AUTH.user_id&&logado()){CASA_LIGADA=true;ligarCasa();
 else if(CASA){CASA=null;lsSet('casa',null);}
 /* ao abrir: a casa sincroniza junto com as pessoais, sem esperar */
 casaRodar();
+if(!CASA_LIGADA)presoDoTopo();
