@@ -107,7 +107,7 @@ const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Mat
 /* lançamentos do mês + itens gerados pelas faturas dos cartões (cada compra conta uma vez, na sua categoria) */
 /* "Já separei o dinheiro": a compra conta como despesa no mês em que foi feita (o dinheiro já saiu), e não pesa no mês da fatura */
 function anoDe(Yy){for(const k in Y)if(Y[k]===Yy)return +k;return ano;}
-function separadasNoMes(y,m){const pre=`${y}-${pad(m)}`,out=[];cadaCompra((x,yy,mm)=>{if(x.sep&&x.data&&x.data.slice(0,7)===pre)out.push({...x,_fy:yy,_fm:mm});});return out;}
+function separadasNoMes(y,m){const pre=`${y}-${pad(m)}`,out=[];cadaCompra((x,yy,mm)=>{if(x.sep&&x.data&&x.data.slice(0,7)===pre){const v=cents((Number(x.valor)||0)-guardado(x));if(v>0)out.push({...x,valor:v,_fy:yy,_fm:mm});}});return out;}
 /* quanto de uma compra no cartão volta como reembolso: a compra toda, ou só a parte informada (rv) */
 function infoReemb(quem,rv,tot,n){
   if(hide()) return '';
@@ -117,12 +117,24 @@ function infoReemb(quem,rv,tot,n){
   if(tot>0&&rv>=tot-0.004) return `Esse é o valor da compra toda. Pode deixar o campo em branco.`;
   return `<b>Reembolso parcial:</b> ${esc(quem)} paga ${brl(rv)}${tot>0?` e você fica com ${brl(tot-rv)}`:''}.${pc}`;
 }
+/* reembolso recebido e "guardado para a fatura" (caixinha ou conta do cartão): não entra no saldo da conta
+   e, na hora da fatura, essa parte também não sai dela. A pessoa escolhe ao marcar como recebido. */
+const cents=v=>Math.round(v*100)/100;
+function guardado(x){return x&&x.terceiro&&x.recebido&&x.guard?vReemb(x):0;}
+const cartaoSepara=id=>CARTOES.some(k=>k.id===id&&k.separa);
+/* Separado / Não separado. Compra que outra pessoa já pagou inteira: guarda o dinheiro dela, sem tirar do saldo de novo */
+function alternaSep(x){if(x.guard&&x.recebido&&cents(x.valor-guardado(x))<=0)delete x.guard;else if(x.terceiro&&x.recebido&&!x.sep&&!x.guard&&vReemb(x)>=x.valor-0.004)x.guard=true;else if(x.sep)delete x.sep;else x.sep=true;}
+/* aviso da reserva: o que falta separar é só a parte da própria pessoa; o que os outros devolvem aparece à parte */
+function avisoReserva(f,id){const L=S.cc[cur].compras.filter(x=>x.cartao===id&&x.terceiro&&!x.sep&&!guardado(x)),soma=l=>cents(l.reduce((a,x)=>a+vReemb(x),0)),nomes=l=>[...new Set(l.map(x=>x.quem||'outra pessoa'))].map(esc).join(' e ');
+  const rec=L.filter(x=>x.recebido),pen=L.filter(x=>!x.recebido),vr=soma(rec),vp=soma(pen),meu=cents(f.total-f.sep-vr-vp);
+  return `<div class="note">${meu>0.004?`Faltam ${brl(meu)} sem separar · essa parte é despesa de ${MESL[cur]}`:vr||vp?'A sua parte já está toda separada':'Fatura toda coberta pelo dinheiro separado'}</div>${vp?`<div class="note">${brl(vp)} a receber de ${nomes(pen)}</div>`:''}${vr?`<button type="button" class="rsv-g" data-act="guardarreemb" data-card="${esc(id)}">${ICO_COFRE}<span>${nomes(rec)} ${new Set(rec.map(x=>x.quem)).size>1?'já devolveram':'já devolveu'} ${brl(vr)}, que está no saldo. <u>Guardar para a fatura</u></span></button>`:''}`;}
+const naCaixinha=x=>x.sep?Number(x.valor)||0:guardado(x);
 function vReemb(x){if(!x||!x.terceiro)return 0;const v=Number(x.valor)||0;return x.rv!=null?Math.min(Number(x.rv)||0,v):v;}
 /* divide o reembolso total entre as parcelas da compra, na mesma proporção dos valores */
 function repartirReemb(lista,total){const soma=lista.reduce((a,z)=>a+(Number(z.valor)||0),0);
   if(!(total>0)||total>=soma-0.004){lista.forEach(z=>delete z.rv);return;}
   let resto=Math.round(total*100);lista.forEach((z,i)=>{const c=i===lista.length-1?resto:Math.round((Number(z.valor)||0)/soma*total*100);z.rv=c/100;resto-=c;});}
-function ccItems(m,Yy){Yy=Yy||S;const c=Yy.cc[m];const out=[];separadasNoMes(anoDe(Yy),m).forEach(x=>out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:true,_cc:1,_sep:1}));c.compras.forEach(x=>{if(!x.sep)out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:!!(c.faturas[x.cartao]||{}).pago,_cc:1});if(x.terceiro)out.push({tipo:'Reembolso',cat:'Reembolso',valor:vReemb(x),pago:!!x.recebido,_cc:1});});return out;}
+function ccItems(m,Yy){Yy=Yy||S;const c=Yy.cc[m];const out=[];separadasNoMes(anoDe(Yy),m).forEach(x=>out.push({tipo:'Despesa',cat:x.cat,valor:x.valor,pago:true,_cc:1,_sep:1}));c.compras.forEach(x=>{const g=guardado(x),v=g?cents((Number(x.valor)||0)-g):x.valor;if(!x.sep&&(v>0||!g))out.push({tipo:'Despesa',cat:x.cat,valor:v,pago:!!(c.faturas[x.cartao]||{}).pago,_cc:1});if(g)out.push({tipo:'Despesa',cat:x.cat,valor:g,pago:true,_cc:1});if(x.terceiro)out.push({tipo:'Reembolso',cat:'Reembolso',valor:vReemb(x),pago:!!x.recebido,_cc:1});});return out;}
 function allItems(m,Yy){return (Yy||S).months[m].concat(ccItems(m,Yy));}
 function sum(m,fn,Yy){return allItems(m,Yy).reduce((a,x)=>a+(fn(x)?Number(x.valor)||0:0),0);}
 /* saldo do mês com o que já foi marcado: entradas recebidas − despesas e investimentos pagos (vale à parte) */
@@ -585,13 +597,13 @@ const ICO_LIXO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 /* janela com as compras da fatura que já tiveram o dinheiro separado */
 function janelaSeparadas(cardId,fy,fm,doMes){
   if(fy==null){fy=ano;fm=cur;}
-  const base=doMes?separadasNoMes(ano,cur).filter(x=>x.cartao===cardId&&x._fy===fy&&x._fm===fm):yr(fy).cc[fm].compras.filter(x=>x.cartao===cardId&&x.sep);
+  const base=doMes?separadasNoMes(ano,cur).filter(x=>x.cartao===cardId&&x._fy===fy&&x._fm===fm):yr(fy).cc[fm].compras.filter(x=>x.cartao===cardId&&naCaixinha(x)>0);
   const lista=base.slice().sort((a,b)=>(a.data||'').localeCompare(b.data||''));
-  const tot=lista.reduce((a,x)=>a+(Number(x.valor)||0),0);
+  const vC=x=>doMes?Number(x.valor)||0:naCaixinha(x), tot=lista.reduce((a,x)=>a+vC(x),0);
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<div class="modal modal-lista" role="dialog" aria-modal="true" aria-labelledby="sjT">
-    <div class="sj-top"><div><h2 id="sjT">Compras com dinheiro separado</h2><div class="note">${doMes?`Feitas em ${MESL[cur].toLowerCase()} · `:''}Fatura ${esc(nomeCartao(cardId))} – ${MESL[fm]}${fy!==ano?'/'+fy:''}</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
-    <ul class="sj-lista">${lista.map(x=>{const d=x.data?{m:+x.data.slice(5,7)-1}:null;return `<li><div><b>${esc(x.desc)}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · ${esc(x.cat)}${d&&!doMes?` · separado em ${MESL[d.m].toLowerCase()}`:''}</div></div><span class="sj-v">${brl(x.valor)}</span></li>`;}).join('')}</ul>
+    <div class="sj-top"><div><h2 id="sjT">Dinheiro separado</h2><div class="note">${doMes?`Feitas em ${MESL[cur].toLowerCase()} · `:''}Fatura ${esc(nomeCartao(cardId))} – ${MESL[fm]}${fy!==ano?'/'+fy:''}</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+    <ul class="sj-lista">${lista.map(x=>{const d=x.data?{m:+x.data.slice(5,7)-1}:null;return `<li><div><b>${esc(x.desc)}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · ${esc(x.cat)}${!doMes&&guardado(x)?` · ${esc(x.quem||'outra pessoa')} devolveu ${brl(guardado(x))}, guardado aqui`:''}${d&&!doMes&&x.sep&&cents(x.valor-guardado(x))>0?` · separado em ${MESL[d.m].toLowerCase()}`:''}</div></div><span class="sj-v">${brl(vC(x))}</span></li>`;}).join('')}</ul>
     <div class="sj-tot"><span>Total separado (${lista.length} ${lista.length===1?'compra':'compras'})</span><b>${brl(tot)}</b></div>
     <div class="modal-bt"><button class="btn ghost" data-r="0">Fechar</button><button class="btn" data-r="1">Ver na aba Cartões</button></div></div>`;
   const fim=v=>{document.removeEventListener('keydown',tecla,true);w.remove();if(v){if(fy!==ano){ano=fy;S=yr(fy);}cur=fm;tab='cartoes';render();}else ant&&ant.focus&&ant.focus();};
@@ -668,7 +680,7 @@ function janelaEditar(i){
 /* janela para editar uma compra do cartão (descrição, categoria, valor e dinheiro separado) */
 function janelaEditarCompra(id){
   const y=ano, m=cur, x=yr(y).cc[m].compras.find(z=>z.id===id); if(!x) return;
-  const k=CARTOES.find(z=>z.id===x.cartao)||{}, parc=x.total>1, podeSep=k.separa&&!parc;
+  const k=CARTOES.find(z=>z.id===x.cartao)||{}, parc=x.total>1, podeSep=k.separa&&!parc&&!(guardado(x)&&cents(x.valor-guardado(x))<=0);
   const grp=[];cadaCompra(z=>{if(z.grupo===x.grupo)grp.push(z);}); const totG=grp.reduce((a,z)=>a+(Number(z.valor)||0),0), rvG=grp.reduce((a,z)=>a+vReemb(z),0), parcial=x.terceiro&&rvG<totG-0.004;
   const ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   w.innerHTML=`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="ecT" novalidate>
@@ -903,6 +915,25 @@ function itensReembolso(y,m){
   Yy.months[m].filter(x=>x.tipo==='Reembolso').forEach(x=>o.push({id:x.id,fonte:'mes',pessoa:pessoaReemb(x),desc:x.desc,data:x.data||'',origem:'Lançado no mês',orig0:'Lançado no mês',parte:0,ref:x,valor:Number(x.valor)||0,recebido:!!x.pago}));
   return o;
 }
+/* ===== Reserva das faturas: tudo o que está guardado (separado pela pessoa + devolvido por outras) e o que falta ===== */
+function itensReserva(y,m){const Yy=yr(y),c=Yy.cc[m];
+  return CARTOES.filter(k=>c.compras.some(x=>x.cartao===k.id&&(k.separa||naCaixinha(x)>0))).map(k=>{const L=c.compras.filter(x=>x.cartao===k.id),it=[];
+    L.forEach(x=>{const v=Number(x.valor)||0,g=guardado(x),t=x.terceiro&&!x.sep&&!g?vReemb(x):0,add=(tipo,valor)=>{valor=cents(valor);if(valor>0.004)it.push({x,tipo,valor});};
+      if(g)add('dev',g);if(x.sep)add('sep',v-g);if(t)add(x.recebido?'saldo':'pend',t);if(!x.sep)add('falta',v-g-t);});
+    const s=t=>cents(it.reduce((a,i)=>a+(i.tipo===t?i.valor:0),0));
+    return {y,m,k,pago:!!(c.faturas[k.id]||{}).pago,total:cents(L.reduce((a,x)=>a+(Number(x.valor)||0),0)),itens:it,sep:s('sep'),dev:s('dev'),saldo:s('saldo'),pend:s('pend'),falta:s('falta')};});}
+/* a fatura do mês aberto e todas as que ainda não foram pagas e já têm dinheiro guardado ou reembolso */
+function reservas(y,m){const o=[];Object.keys(Y).map(Number).concat(Y[y]?[]:[y]).sort((a,b)=>a-b).forEach(yy=>{for(let mm=0;mm<12;mm++)itensReserva(yy,mm).forEach(f=>{if((yy===y&&mm===m)||(!f.pago&&f.sep+f.dev+f.saldo+f.pend>0.004))o.push(f);});});return o;}
+function htmlReserva(y,m){
+  const F=reservas(y,m),ab=F.filter(f=>!f.pago),s=c=>cents(ab.reduce((a,f)=>a+f[c],0)),sep=s('sep'),dev=s('dev');
+  const G=[['sep','Separado por você'],['dev','Devolvido por outras pessoas e guardado'],['saldo','Devolvido, mas ainda no saldo'],['pend','A receber'],['falta','Falta separar (sua parte)']];
+  const lin=(f,i)=>{const x=i.x,b=i.tipo==='saldo'?['g','Guardar']:i.tipo==='pend'?['r','A receber']:i.tipo==='falta'&&x.total===1?['s','Separar']:null;
+    return `<li><div><b>${esc(x.desc)}${x.total>1?` ${x.parcela}/${x.total}`:''}</b><div class="note">${x.data?fmtData(x.data):'sem data'}${x.terceiro&&i.tipo!=='sep'&&i.tipo!=='falta'?' · '+esc(x.quem||'outra pessoa'):''}${i.valor<(Number(x.valor)||0)-0.004?` · parte de ${brl(x.valor)}`:''}</div></div><div class="rb-dir"><span class="sj-v">${brl(i.valor)}</span>${b?`<button type="button" class="chip rs-b" data-rs="${b[0]}|${f.y}|${f.m}|${esc(x.id)}">${b[1]}</button>`:''}</div></li>`;};
+  return `<div class="rb-tot rs-tot"><div><span>Separado por você</span><b>${brl(sep)}</b></div><div><span>Devolvido por outros</span><b>${brl(dev)}</b></div><div class="pos"><span>Total guardado</span><b>${brl(cents(sep+dev))}</b></div></div>
+    <div class="rb-lista rs-lista">${F.length?F.map(f=>{const g=cents(f.sep+f.dev);return `<section class="rs-f" style="--c1:${corCartao(f.k)[2]}"><div class="rs-h"><b><span class="ccdot" aria-hidden="true"></span>${esc(f.k.nome)}</b><span class="note">Fatura de ${MESL[f.m]}${f.y!==HOJE_ANO?'/'+f.y:''} · vence ${String(f.k.vence).padStart(2,'0')}/${pad(f.m)}</span></div>
+      <div class="limbar"><div class="fill ok" style="width:${f.total?Math.min(100,g/f.total*100):0}%"></div></div><div class="rs-r"><b>${brl(g)}</b> ${f.pago?'usados para pagar a fatura':'guardados'} <span class="note">de ${brl(f.total)}</span></div>
+      ${G.map(([t,n])=>{const l=f.itens.filter(i=>i.tipo===t).sort((a,b)=>(a.x.data||'').localeCompare(b.x.data||''));return l.length&&!(f.pago&&t==='falta')?`<div class="rs-g ${t==='sep'||t==='dev'?'dentro':''}"><span>${n}</span><b>${brl(f[t])}</b></div><ul class="sj-lista">${l.map(i=>lin(f,i)).join('')}</ul>`:'';}).join('')}</section>`;}).join(''):'<div class="note" style="padding:12px 0">Nada guardado para as faturas ainda. Ligue "Separo o dinheiro na hora da compra" no lápis do cartão, na aba Cartões.</div>'}
+    <div class="note">O total soma só as faturas que ainda não foram pagas. Ele deve bater com o que você tem na caixinha e nas contas que pagam os cartões.</div></div>`;}
 /* ===== Gasto real item por item: cada despesa com o que outra pessoa devolve e "sua parte" ===== */
 const normDesc=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 /* liga os reembolsos da aba Mês às despesas do mesmo mês: pela ligação feita no app, pela escolha manual ("de") ou pelo nome */
@@ -928,11 +959,11 @@ function gastoRealItens(y,m){
   const nomeC=id=>{const k=CARTOES.find(z=>z.id===id);return k?k.nome:'Cartão';};
   L.filter(x=>x.tipo==='Despesa').forEach(x=>{const rs=liga.get(x.id)||[], dev=rs.reduce((a,r)=>a+(Number(r.valor)||0),0);
     out.push({ref:x,desc:x.desc,cat:x.cat,orig:'Lançamento do mês'+(x.data?' · '+fmtData(x.data):''),valor:Number(x.valor)||0,dev,quem:[...new Set(rs.map(quemDe).filter(Boolean))].join(', '),pago:!!x.pago});});
-  c.compras.forEach(x=>{ if(x.sep) return; const dev=x.terceiro?vReemb(x):0;
-    out.push({ref:x,desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),cat:x.cat,orig:nomeC(x.cartao)+(x.data?' · '+fmtData(x.data):''),valor:Number(x.valor)||0,dev,quem:dev?(x.quem||''):'',pago:!!(c.faturas[x.cartao]||{}).pago});});
+  c.compras.forEach(x=>{ const g=guardado(x); if(x.sep&&!g) return; const dev=x.terceiro?vReemb(x):0;
+    out.push({ref:x,desc:x.desc+(x.total>1?` ${x.parcela}/${x.total}`:''),cat:x.cat,orig:nomeC(x.cartao)+(x.data?' · '+fmtData(x.data):''),valor:x.sep?g:Number(x.valor)||0,dev,quem:dev?(x.quem||''):'',pago:!!(c.faturas[x.cartao]||{}).pago});});
   separadasNoMes(y,m).forEach(x=>out.push({ref:x,desc:x.desc,cat:x.cat,orig:nomeC(x.cartao)+' · dinheiro separado'+(x.data?' em '+fmtData(x.data):''),valor:Number(x.valor)||0,dev:0,quem:'',pago:true}));
   /* reembolsos de compras separadas: a compra conta no mês em que foi separada, o reembolso no mês da fatura */
-  const extra=c.compras.filter(x=>x.sep&&x.terceiro).map(x=>({desc:'Reembolso de '+x.desc+' (compra separada)',valor:vReemb(x)}));
+  const extra=c.compras.filter(x=>x.sep&&x.terceiro&&!guardado(x)).map(x=>({desc:'Reembolso de '+x.desc+' (compra separada)',valor:vReemb(x)}));
   const soltos=sobra.map(r=>({desc:r.desc,valor:Number(r.valor)||0})).concat(extra);
   out.forEach(o=>{o.sua=Math.round((o.valor-o.dev)*100)/100;});
   return {itens:out,soltos};
@@ -1084,7 +1115,18 @@ function pdfRenda(y,m){
     navigator.share({files:[arq],title:nomeArq,text:`Renda – ${mesTxt}: ${V(R.tot)}.`}).catch(e=>{if(e&&e.name!=='AbortError')baixar();});
   } else baixar();
 }
-function janelaReembolsos(){
+/* ao receber o reembolso de uma compra no cartão: o dinheiro ficou na conta ou guardado para a fatura? */
+function perguntaOnde(x){return new Promise(res=>{
+  const ant=document.activeElement,w=document.createElement('div');w.className='modal-fundo pg-onde';
+  w.innerHTML=`<div class="modal modal-lista" role="dialog" aria-modal="true" aria-labelledby="poT"><div class="sj-top"><div><h2 id="poT">Onde ficou esse dinheiro?</h2><div class="note">${esc(x.quem||'Outra pessoa')} · ${esc(x.desc)} · ${brl(vReemb(x))}</div></div><button type="button" class="sj-x" data-o="" aria-label="Fechar">×</button></div>
+    <div class="po-ops"><button type="button" data-o="g">${ICO_COFRE}<span><b>Guardado para a fatura</b><small>Na caixinha ou na conta que paga o cartão. Não entra no saldo.</small></span></button>
+    <button type="button" data-o="c">${ICO_REEMB}<span><b>Na conta, junto com o resto</b><small>Entra no saldo agora.</small></span></button></div></div>`;
+  const fim=v=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.isConnected&&ant.focus();res(v);};
+  const tecla=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();fim('');}};
+  w.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(b)fim(b.dataset.o);else if(e.target===w)fim('');});
+  document.addEventListener('keydown',tecla,true);document.body.appendChild(w);w.querySelector('.sj-x').focus();});}
+function janelaReembolsos(aba){
+  let AB=aba||'reemb'; const temRes=CARTOES.some(k=>k.separa)||reservas(ano,cur).length>0;
   const y=ano, m=cur, ant=document.activeElement, w=document.createElement('div'); w.className='modal-fundo';
   const montar=()=>{
     const lista=itensReembolso(y,m);
@@ -1092,20 +1134,26 @@ function janelaReembolsos(){
     const gr={};lista.forEach(x=>{(gr[x.pessoa]=gr[x.pessoa]||[]).push(x);});
     const grupos=Object.entries(gr).sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||b[1].reduce((s,x)=>s+x.valor,0)-a[1].reduce((s,x)=>s+x.valor,0));
     w.innerHTML=`<div class="modal modal-lista" role="dialog" aria-modal="true" aria-labelledby="rbT">
-      <div class="sj-top"><div><h2 id="rbT">Reembolsos de ${MESL[m]}${y!==HOJE_ANO?'/'+y:''}</h2><div class="note">O que outras pessoas têm a te devolver: compras feitas para elas nos cartões e reembolsos lançados no mês</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
-      <div class="rb-lista">${grupos.length?grupos.map(([q,xs])=>{const st=xs.reduce((a,x)=>a+x.valor,0);return `<div class="rb-grupo"><div class="rb-pessoa"><b>${q?esc(q):'Sem nome'}</b><span class="rb-pdir"><span>${brl(st)}</span>${q?`<button type="button" class="chip rb-pdf" data-rbpdf="${esc(q)}" title="Gerar um PDF com o que ${esc(q)} tem a te devolver">${ICO_PDF} PDF</button>`:''}</span></div>
+      <div class="sj-top"><div><h2 id="rbT">${AB==='res'?'Guardado para as faturas':`Reembolsos de ${MESL[m]}${y!==HOJE_ANO?'/'+y:''}`}</h2><div class="note">${AB==='res'?'O que você separou e o que os outros devolveram, em cada cartão':'O que outras pessoas têm a te devolver: compras feitas para elas nos cartões e reembolsos lançados no mês'}</div></div><button class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+      ${temRes?`<div class="seg rs-seg" role="group" aria-label="O que mostrar"><button type="button" class="${AB==='reemb'?'on':''}" aria-pressed="${AB==='reemb'}" data-rsab="reemb">Reembolsos</button><button type="button" class="${AB==='res'?'on':''}" aria-pressed="${AB==='res'}" data-rsab="res">Guardado</button></div>`:''}
+      ${AB==='res'?htmlReserva(y,m):`      <div class="rb-lista">${grupos.length?grupos.map(([q,xs])=>{const st=xs.reduce((a,x)=>a+x.valor,0);return `<div class="rb-grupo"><div class="rb-pessoa"><b>${q?esc(q):'Sem nome'}</b><span class="rb-pdir"><span>${brl(st)}</span>${q?`<button type="button" class="chip rb-pdf" data-rbpdf="${esc(q)}" title="Gerar um PDF com o que ${esc(q)} tem a te devolver">${ICO_PDF} PDF</button>`:''}</span></div>
         ${q?'':'<div class="note rb-semnome">Para incluir estes no PDF de alguém, abra o lançamento pelo lápis e preencha "De quem?".</div>'}
-        <ul class="sj-lista">${xs.map(x=>`<li><div><b>${esc(x.desc)}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · ${esc(x.origem)}</div></div><div class="rb-dir"><span class="sj-v">${brl(x.valor)}</span><button class="paid ${x.recebido?'yes':'no'}" data-rb="${esc(x.fonte)}|${esc(x.id)}">${x.recebido?'Recebido':'A receber'}</button></div></li>`).join('')}</ul></div>`;}).join(''):'<div class="note" style="padding:12px 0">Nenhum reembolso neste mês.</div>'}</div>
+        <ul class="sj-lista">${xs.map(x=>`<li><div><b>${esc(x.desc)}</b><div class="note">${x.data?fmtData(x.data):'sem data'} · ${esc(x.origem)}</div></div><div class="rb-dir"><span class="sj-v">${brl(x.valor)}</span><button class="paid ${x.recebido?'yes':'no'}" data-rb="${esc(x.fonte)}|${esc(x.id)}">${x.recebido?'Recebido':'A receber'}</button></div>${x.fonte==='cc'&&x.recebido&&(cartaoSepara(x.ref.cartao)||x.ref.guard)&&!x.ref.sep?`<button type="button" class="rb-onde" data-rbonde="${esc(x.id)}">${x.ref.guard?ICO_COFRE+' Guardado para a fatura':'Na conta'} · <u>mudar</u></button>`:''}</li>`).join('')}</ul></div>`;}).join(''):'<div class="note" style="padding:12px 0">Nenhum reembolso neste mês.</div>'}</div>
       <div class="rb-tot"><div><span>Total</span><b>${brl(tot)}</b></div><div class="pos"><span>Já recebido</span><b>${brl(rec)}</b></div><div class="${tot-rec>0.004?'rb-falta':''}"><span>A receber</span><b>${brl(tot-rec)}</b></div></div>
-      <div class="note">Toque em "A receber" quando a pessoa te pagar. O botão "PDF" gera um resumo do que cada pessoa tem a te devolver neste mês, para você enviar.</div>
+      <div class="note">Toque em "A receber" quando a pessoa te pagar. O botão "PDF" gera um resumo do que cada pessoa tem a te devolver neste mês, para você enviar.</div>`}
       <div class="modal-bt um"><button class="btn" data-r="0">Fechar</button></div></div>`;
   };
   const fim=()=>{document.removeEventListener('keydown',tecla,true);w.remove();ant&&ant.focus&&ant.isConnected&&ant.focus();};
-  const tecla=e=>{if(e.key==='Escape'){e.preventDefault();fim();}};
-  w.addEventListener('click',e=>{
+  const tecla=e=>{if(e.key==='Escape'&&!document.querySelector('.pg-onde')){e.preventDefault();fim();}};
+  w.addEventListener('click',async e=>{
+    const tb=e.target.closest('[data-rsab]'); if(tb){AB=tb.dataset.rsab;montar();w.querySelector(`[data-rsab="${AB}"]`).focus();return;}
+    const rs=e.target.closest('[data-rs]'); if(rs){const [o,yy,mm,id]=rs.dataset.rs.split('|'),x=yr(+yy).cc[+mm].compras.find(z=>z.id===id);if(!x)return;
+      if(o==='g')x.guard=true;else if(o==='s')x.sep=true;else{const v=await perguntaOnde(x);if(!v)return;x.recebido=true;if(v==='g')x.guard=true;else delete x.guard;}
+      touch(ccKey(+yy,+mm));const el=w.querySelector('.rs-lista'),t=el?el.scrollTop:0;render();montar();const n=w.querySelector('.rs-lista');if(n)n.scrollTop=t;return;}
+    const on=e.target.closest('[data-rbonde]'); if(on){const x=yr(y).cc[m].compras.find(z=>z.id===on.dataset.rbonde),v=x&&await perguntaOnde(x);if(v){if(v==='g')x.guard=true;else delete x.guard;touch(ccKey(y,m));render();montar();}return;}
     const pb=e.target.closest('[data-rbpdf]'); if(pb){pdfReembolso(y,m,pb.dataset.rbpdf);return;}
     const b=e.target.closest('[data-rb]'); if(b){const [fonte,id]=b.dataset.rb.split('|');
-      if(fonte==='cc'){const x=yr(y).cc[m].compras.find(z=>z.id===id);if(x){x.recebido=!x.recebido;touch(ccKey(y,m));}}
+      if(fonte==='cc'){const x=yr(y).cc[m].compras.find(z=>z.id===id);if(x){if(!x.recebido&&cartaoSepara(x.cartao)&&!x.sep){const v=await perguntaOnde(x);if(!v)return;if(v==='g')x.guard=true;else delete x.guard;}else delete x.guard;x.recebido=!x.recebido;touch(ccKey(y,m));}}
       else{const x=yr(y).months[m].find(z=>z.id===id);if(x){x.pago=!x.pago;touch(monthKey(y,m));}}
       render();montar();const nb=w.querySelector(`[data-rb="${b.dataset.rb}"]`);nb&&nb.focus();return;}
     if(e.target.closest('[data-r]')||e.target===w)fim();});
@@ -1564,7 +1612,7 @@ function viewMes(){
   </div>
   <div class="grid2">
     <section class="card">
-      <div class="row"><h2>Lançamentos de ${MESL[cur]}</h2>${itensReembolso(ano,cur).length?`<button class="lnk-reemb" type="button" data-reemb="1" title="Ver reembolsos do mês e gerar PDF">${ICO_REEMB}<span>Reembolsos</span></button>`:''}</div>
+      <div class="row"><h2>Lançamentos de ${MESL[cur]}</h2>${itensReembolso(ano,cur).length||reservas(ano,cur).some(f=>f.sep+f.dev>0.004)?`<button class="lnk-reemb" type="button" ${itensReembolso(ano,cur).length?'data-reemb="1"':'data-sepver="1"'} title="Ver reembolsos do mês e o dinheiro guardado para as faturas">${ICO_REEMB}<span>${itensReembolso(ano,cur).length?'Reembolsos':'Guardado'}</span></button>`:''}</div>
       <div class="addrow"><button class="btn addlanc" type="button" data-act="novoLanc"><span aria-hidden="true">+</span> Adicionar lançamento</button><button class="btn ghost addvoz" type="button" data-act="voz" title="Lançar falando">${ICO_MIC}<span>Falar</span></button></div>
       ${todos.length?`<div class="fbar-ord">${barraFiltrosMes(todos,items.length)}<div class="ord-mob" role="group" aria-label="Ordenar lançamentos"><span class="note">Ordenar:</span>${[['data','Data'],['sit','Situação'],['valor','Valor']].map(([c,l])=>{const on=ORDM.c===c;return `<button type="button" class="ord-bt ${on?'on':''}" data-ord="${c}" aria-pressed="${on}">${l}${on?`<span aria-hidden="true"> ${ORDM.d>0?'▲':'▼'}</span>`:''}</button>`;}).join('')}</div></div>`:''}
       <div class="tbl" id="lanc"><table><thead><tr>${thOrd('data','Data')}${thOrd('desc','Descrição')}${thOrd('tipo','Tipo · Categoria')}${thOrd('valor','Valor','num')}${thOrd('sit','Situação')}<th></th></tr></thead>
@@ -1605,7 +1653,7 @@ function rosca(cl){
     <ul class="rosca-leg">${leg}</ul></div>`;
 }
 function nomeCartao(id){const c=CARTOES.find(x=>x.id===id);return c?c.nome:'Cartão removido';}
-function faturasDoMes(Yy,m){const c=Yy.cc[m];const g={};c.compras.forEach(x=>{(g[x.cartao]=g[x.cartao]||{id:x.cartao,total:0,n:0,sep:0});g[x.cartao].total+=Number(x.valor)||0;if(x.sep)g[x.cartao].sep+=Number(x.valor)||0;g[x.cartao].n++;});return Object.values(g).map(f=>({...f,pago:!!(c.faturas[f.id]||{}).pago,banco:(c.faturas[f.id]||{}).banco}));}
+function faturasDoMes(Yy,m){const c=Yy.cc[m];const g={};c.compras.forEach(x=>{(g[x.cartao]=g[x.cartao]||{id:x.cartao,total:0,n:0,sep:0});g[x.cartao].total+=Number(x.valor)||0;g[x.cartao].sep=cents(g[x.cartao].sep+naCaixinha(x));g[x.cartao].dev=cents((g[x.cartao].dev||0)+guardado(x));g[x.cartao].n++;});return Object.values(g).map(f=>({...f,pago:!!(c.faturas[f.id]||{}).pago,banco:(c.faturas[f.id]||{}).banco}));}
 const ICO_VER='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const FAT_ABERTA=new Set();
 function comprasFatura(id){return S.cc[cur].compras.filter(x=>x.cartao===id).sort((a,b)=>(b.data||'').localeCompare(a.data||''));}
@@ -1730,16 +1778,16 @@ function viewCartoes(){
     const fat=c.faturas[k.id]||{}, banco=fat.banco, dif=banco!=null&&banco!==''?Math.round((Number(banco)-f.total)*100)/100:null;
     const venc=`${String(k.vence).padStart(2,'0')}/${pad(cur)}`;
     const rows=lista.map(x=>`<tr data-cc="${esc(x.id)}">
-      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span><div class="note">${[x.data?fmtData(x.data):'',x.total>1?`Parcela ${x.parcela} de ${x.total}`:'',x.terceiro?(vReemb(x)<(Number(x.valor)||0)-0.004?`${esc(x.quem||'outra pessoa')} te devolve ${brl(vReemb(x))} (reembolso parcial)`:`de ${esc(x.quem||'outra pessoa')} (vira reembolso)`):''].filter(Boolean).join(' · ')}${k.separa&&x.total===1?` <button type="button" class="septog ${x.sep?'on':''}" data-act="sepcc" aria-pressed="${x.sep?'true':'false'}" title="${x.sep?'Clique se ainda não separou o dinheiro':'Clique se já separou o dinheiro desta compra'}">${ICO_COFRE} ${x.sep?'Separado':'Não separado'}</button>`:x.sep?` <span class="septog on">${ICO_COFRE} Separado</span>`:''}</div></td>
+      <td class="c-desc"><span class="tx-desc">${esc(x.desc)}</span><div class="note">${[x.data?fmtData(x.data):'',x.total>1?`Parcela ${x.parcela} de ${x.total}`:'',x.terceiro?(vReemb(x)<(Number(x.valor)||0)-0.004?`${esc(x.quem||'outra pessoa')} te devolve ${brl(vReemb(x))} (reembolso parcial)`:`de ${esc(x.quem||'outra pessoa')} (vira reembolso)`):''].filter(Boolean).join(' · ')}${guardado(x)&&cents(x.valor-guardado(x))<=0?(x.total===1?` <button type="button" class="septog on" data-act="sepcc" aria-pressed="true" title="Clique se o dinheiro ficou na conta">${ICO_COFRE} Guardado</button>`:` <span class="septog on">${ICO_COFRE} Guardado</span>`):k.separa&&x.total===1?` <button type="button" class="septog ${x.sep?'on':''}" data-act="sepcc" aria-pressed="${x.sep?'true':'false'}" title="${x.sep?'Clique se ainda não separou o dinheiro':'Clique se já separou o dinheiro desta compra'}">${ICO_COFRE} ${x.sep?'Separado':guardado(x)?`Falta separar ${brl(cents(x.valor-guardado(x)))}`:'Não separado'}</button>`:x.sep?` <span class="septog on">${ICO_COFRE} Separado</span>`:''}</div></td>
       <td class="c-cat"><span class="c-cn">${esc(x.cat)}</span></td>
       <td class="num c-val">${brl(x.valor).replace('R$ ','')}</td>
       <td class="c-rec">${x.assin?'<span class="tag-rec" title="Repete todo mês: entra no &quot;Copiar fixos&quot;">assinatura</span>':''}</td>
       <td><div class="acoes"><button class="del edt" data-act="editcc" title="Editar compra" aria-label="Editar compra ${esc(x.desc)}">${ICO_LAPIS}</button><button class="del" data-act="delcc" title="${x.total>1?'Excluir a compra e todas as parcelas':'Excluir compra'}" aria-label="Excluir compra ${esc(x.desc)}">${ICO_LIXO}</button></div></td></tr>`).join('');
     return `<section class="card ccfatura" style="--c1:${corCartao(k)[2]}"><div class="row"><div><h2><span class="ccdot" aria-hidden="true"></span>${esc(k.nome)} · fatura de ${MESL[cur]}</h2><div class="note">Vence em ${venc} · fecha todo dia ${k.fecha}</div></div>
       <div class="row" style="gap:10px"><span style="font-family:var(--display);font-size:22px">${brl(f.total)}</span>${f.n?`<button class="paid ${f.pago?'yes':'no'}" data-act="fatpago" data-card="${esc(k.id)}">${f.pago?'Pago':'A pagar'}</button>`:''}</div></div>
-      ${k.separa&&f.n?`<div class="reserva"><div class="limtop"><span class="note">${ICO_COFRE} Reserva para esta fatura</span><span><b>${brl(f.sep)}</b> <span class="note">de ${brl(f.total)}</span></span></div>
+      ${k.separa&&f.n?`<div class="reserva"><div class="limtop"><span class="note">${ICO_COFRE} Reserva para esta fatura${f.dev?` · inclui ${brl(f.dev)} de reembolsos`:''}</span><span><b>${brl(f.sep)}</b> <span class="note">de ${brl(f.total)}</span></span></div>
         <div class="limbar"><div class="fill ok" style="width:${f.total?Math.min(100,f.sep/f.total*100):0}%"></div></div>
-        <div class="note">${f.total-f.sep>0.004?`Faltam ${brl(f.total-f.sep)} sem separar · essa parte é despesa de ${MESL[cur]}`:'Fatura toda coberta pelo dinheiro separado'}</div></div>`:''}
+        ${avisoReserva(f,k.id)}<button type="button" class="seplink rs-ver" data-sepver="1" aria-haspopup="dialog">Ver tudo o que está guardado</button></div>`:''}
       ${lista0.length?barraFiltrosCC(lista0,true):''}
       ${fcAtivo&&lista0.length?`<div class="note">${lista.length?`Mostrando ${lista.length} de ${lista0.length} ${lista0.length===1?'compra':'compras'} desta fatura.`:'Nenhuma compra desta fatura com esses filtros.'}</div>`:''}
       ${lista.length?`<div class="tbl" id="lanc-cc-${esc(k.id)}"><table><thead><tr><th>Compra</th><th>Categoria</th><th class="num">Valor</th><th class="c-rec">Assinatura</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:lista0.length?'':`<div class="note">Nenhuma compra nesta fatura.</div>`}
@@ -2149,7 +2197,7 @@ V.addEventListener('click',e=>{
   const fxx=e.target.closest('[data-fx]'); if(fxx){const o=fxx.dataset.fx==='mes'?F:FC;o[fxx.dataset.k]='';render();return;}
   const gb=e.target.closest('[data-graf]'); if(gb){lsSet('grafCat',gb.dataset.graf);render();return;}
   const rb=e.target.closest('[data-reemb]'); if(rb){janelaReembolsos();return;}
-  const sv=e.target.closest('[data-sepver]'); if(sv){janelaSeparadas(sv.dataset.sepver);return;}
+  const sv=e.target.closest('[data-sepver]'); if(sv){janelaReembolsos('res');return;}
   const sm=e.target.closest('[data-sepmes]'); if(sm){const [cid,fy,fm]=sm.dataset.sepmes.split('|');janelaSeparadas(cid,+fy,+fm,true);return;}
   const gf=e.target.closest('[data-gofat]'); if(gf){const [fy,fm]=gf.dataset.gofat.split('-').map(Number);ano=fy;S=yr(fy);cur=fm;tab='cartoes';render();return;}
   const g=e.target.closest('[data-goto]'); if(g){tab=g.dataset.goto;render();return;}
@@ -2191,7 +2239,8 @@ V.addEventListener('click',e=>{
   if(act==='apagarNao'){document.getElementById('confApagar').classList.add('hidden');return;}
   if(act==='apagarSim'){DOCS={};saveDocs();lsSet('lastSync',0);hydrate();ano=HOJE_ANO;S=yr(ano);applyLook();render();showBanner('Os dados deste aparelho foram apagados.');return;}
   if(act==='fatpago'){const f=S.cc[cur].faturas,id=a.dataset.card;f[id]=Object.assign({},f[id],{pago:!(f[id]||{}).pago});touch(ccKey(ano,cur));render();return;}
-  if(act==='sepcc'){const tr=a.closest('tr[data-cc]');const x=tr&&S.cc[cur].compras.find(z=>z.id===tr.dataset.cc);if(x&&x.total===1){if(x.sep)delete x.sep;else x.sep=true;touch(ccKey(ano,cur));}render();return;}
+  if(act==='sepcc'){const tr=a.closest('tr[data-cc]');const x=tr&&S.cc[cur].compras.find(z=>z.id===tr.dataset.cc);if(x&&x.total===1){alternaSep(x);touch(ccKey(ano,cur));}render();return;}
+  if(act==='guardarreemb'){S.cc[cur].compras.forEach(x=>{if(x.cartao===a.dataset.card&&x.terceiro&&x.recebido&&!x.sep)x.guard=true;});touch(ccKey(ano,cur));render();return;}
   if(act==='tercrec'){const x=S.cc[cur].compras.find(z=>z.id===a.dataset.id);if(x){x.recebido=!x.recebido;touch(ccKey(ano,cur));}render();return;}
   if(act==='editcc'){const tr=a.closest('tr[data-cc]');if(tr)janelaEditarCompra(tr.dataset.cc);return;}
   if(act==='delcc'){const tr=a.closest('tr[data-cc]');const x=tr&&S.cc[cur].compras.find(z=>z.id===tr.dataset.cc);if(!x)return;
@@ -2579,8 +2628,8 @@ function item(x){
   return `<div class="vl">${selo(x)}<div class="vmeio"><b class="vnome">${esc(x.desc)}</b>${valor(x)}<small class="vsubt">${esc(x.cat||x.tipo)}${metaTag(x)}${x.obs?`<br>${esc(x.obs)}`:''}</small><div class="vac">${situ(x,`data-vp="${x._i}"`)}<button type="button" class="del edt" data-ve="${x._i}" aria-label="Editar ${esc(x.desc)}">${ICO_LAPIS}</button><button type="button" class="del" data-vx="${x._i}" aria-label="Excluir ${esc(x.desc)}">${ICO_LIXO}</button></div></div></div>`;
 }
 function compra(x,k){
-  const t=[x.total>1?`<span class="vt">Parcela ${x.parcela} de ${x.total}</span>`:'',x.assin?'<span class="vt">Assinatura</span>':'',x.terceiro?`<span class="vt vt-r">${ICO_REEMB}${esc(x.quem||'Outra pessoa')} devolve ${brl(vReemb(x))}</span>`:'',
-    k.separa&&x.total===1?`<button type="button" class="vt vt-s ${x.sep?'on':''}" data-vsep="${esc(x.id)}" aria-pressed="${!!x.sep}">${ICO_COFRE}${x.sep?'Separado':'Não separado'}</button>`:x.sep?`<span class="vt vt-s on">${ICO_COFRE}Separado</span>`:''].join('');
+  const t=[x.total>1?`<span class="vt">Parcela ${x.parcela} de ${x.total}</span>`:'',x.assin?'<span class="vt">Assinatura</span>':'',x.terceiro?`<span class="vt vt-r">${ICO_REEMB}${esc(x.quem||'Outra pessoa')} ${x.recebido?'devolveu':'devolve'} ${brl(vReemb(x))}</span>`:'',
+    guardado(x)&&cents(x.valor-guardado(x))<=0?(x.total===1?`<button type="button" class="vt vt-s on" data-vsep="${esc(x.id)}" aria-pressed="true">${ICO_COFRE}Guardado</button>`:`<span class="vt vt-s on">${ICO_COFRE}Guardado</span>`):k.separa&&x.total===1?`<button type="button" class="vt vt-s ${x.sep?'on':''}" data-vsep="${esc(x.id)}" aria-pressed="${!!x.sep}">${ICO_COFRE}${x.sep?'Separado':guardado(x)?`Falta separar ${brl(cents(x.valor-guardado(x)))}`:'Não separado'}</button>`:x.sep?`<span class="vt vt-s on">${ICO_COFRE}Separado</span>`:''].join('');
   return `<div class="vcp"><div class="vmeio"><b class="vnome">${esc(x.desc)}</b><b class="vv">${brl(x.valor)}</b><small class="vsubt">${dm(x.data)} · ${esc(x.cat||'Sem categoria')}</small><div class="vac"><button type="button" class="del edt" data-vce="${esc(x.id)}" aria-label="Editar ${esc(x.desc)}">${ICO_LAPIS}</button><button type="button" class="del" data-vcx="${esc(x.id)}" aria-label="Excluir ${esc(x.desc)}">${ICO_LIXO}</button></div></div>${t?`<div class="vtags">${t}</div>`:''}</div>`;
 }
 function fatura(x){
@@ -2629,7 +2678,7 @@ document.getElementById('view').addEventListener('click',e=>{
   else if(d.ve)janelaEditar(+d.ve);
   else if(d.vx){const x=S.months[m][+d.vx];confirmar({titulo:'Excluir este lançamento?',texto:`O lançamento <b>${esc(x.desc)}</b> (${brl(x.valor)}) será excluído. Isso não pode ser desfeito.`}).then(s=>{if(!s)return;const a=yr(y).months[m],i=a.indexOf(x);if(i>=0){a.splice(i,1);touch(monthKey(y,m));}render();});}
   else if(d.vce)janelaEditarCompra(d.vce);
-  else if(d.vsep&&c){if(c.sep)delete c.sep;else c.sep=true;touch(ccKey(y,m));render();}
+  else if(d.vsep&&c){alternaSep(c);touch(ccKey(y,m));render();}
   else if(d.vcx&&c)confirmar({titulo:c.total>1?'Excluir esta compra parcelada?':'Excluir esta compra?',texto:`A compra <b>${esc(c.desc)}</b>${c.total>1?' e todas as suas parcelas serão excluídas de todas as faturas':' será excluída da fatura'}. Isso não pode ser desfeito.`}).then(s=>{if(s){apagarGrupo(c.grupo);render();}});
 });
 return pintar;

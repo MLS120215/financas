@@ -1,6 +1,6 @@
 /* Service worker: deixa o app abrir rápido e sem internet.
    Ao publicar uma versão nova, aumente VERSAO aqui e o ?v= no index.html (os dois com o mesmo número). */
-const N = 47, VERSAO = 'financas-v' + N;
+const N = 48, VERSAO = 'financas-v' + N;
 const COM_VERSAO = ['./app.js', './casa.js', './desk.js'].map(a => a + '?v=' + N);
 const APP = ['./', './index.html', ...COM_VERSAO, './manifest.webmanifest',
   './icons/icon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];

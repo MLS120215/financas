@@ -215,7 +215,7 @@ const escolheVisao=()=>{VISAO=!juntos()||((tab==='mes'||tab==='cartoes')&&antes(
 function movMes(y,m){const Yy=Y[y],s={conj:0,m:0,v:0};if(!Yy)return s;Yy.months[m].forEach(x=>{if(!x.pago||x.tipo.startsWith('Vale'))return;const v=+x.valor||0;
   if(x.tipo==='Entre contas'){if(x.de!=='conj'&&x.de in s)s[x.de]-=v;if(x.para!=='conj'&&x.para in s)s[x.para]+=v;}
   else if(x.conta!=='conj'&&x.conta in s)s[x.conta]+=x.tipo==='Despesa'||x.tipo==='Investimento'?-v:v;});
-  const c=Yy.cc[m];for(const id in c.faturas){const f=c.faturas[id];if(f.pago&&(f.conta==='m'||f.conta==='v'))s[f.conta]-=c.compras.filter(x=>x.cartao===id&&!x.sep).reduce((a,x)=>a+(+x.valor||0),0);}
+  const c=Yy.cc[m];for(const id in c.faturas){const f=c.faturas[id];if(f.pago&&(f.conta==='m'||f.conta==='v'))s[f.conta]-=c.compras.filter(x=>x.cartao===id&&!x.sep).reduce((a,x)=>a+(+x.valor||0)-guardado(x),0);}
   s.conj=saldoMes(m,Yy).saldo-s.m-s.v;return s;}
 /* saldo de cada conta: o que havia no começo, mais a sobra dos meses anteriores, mais o mês aberto */
 function saldosContas(y=ano,m=cur){const i=((Y[INIA]||{}).config||{}).iniciais||{},s={conj:+i.conj||0,m:+i.m||0,v:+i.v||0};
@@ -233,8 +233,8 @@ function copiarFixos(){const meu=VISAO==='meu',ch=x=>x.desc.toLowerCase()+'|'+x.
   if(n)touch(monthKey(ano,cur));if(q)touch(ccKey(ano,cur));render();
   showBanner(n||q?`Copiado de ${cur>0?MESL[cur-1]:'Dezembro'}: ${[n?`${n} ${n===1?'conta fixa':'contas fixas'}`:'',q?`${q} ${q===1?'assinatura':'assinaturas'} do cartão`:''].filter(Boolean).join(' e ')}.`:'Nada novo para copiar: os fixos e as assinaturas já estão neste mês.');}
 /* marcar a fatura como paga pergunta de qual conta saiu (a conjunta já vem escolhida) */
-function pagarFatura(id){const k=CARTOES.find(z=>z.id===id),f=S.cc[cur].faturas,tot=(faturasDoMes(S,cur).find(z=>z.id===id)||{}).total||0;
-  const {w,fim}=janelaBase(`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="pfT"><div class="sj-top"><div><h2 id="pfT">Fatura paga</h2><div class="note">${esc(k?k.nome:'Cartão')} · ${brl(tot)}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
+function pagarFatura(id){const k=CARTOES.find(z=>z.id===id),f=S.cc[cur].faturas,fx=faturasDoMes(S,cur).find(z=>z.id===id)||{},tot=fx.total||0,cx=fx.sep||0;
+  const {w,fim}=janelaBase(`<form class="modal modal-lista modal-edit" role="dialog" aria-modal="true" aria-labelledby="pfT"><div class="sj-top"><div><h2 id="pfT">Fatura paga</h2><div class="note">${esc(k?k.nome:'Cartão')} · ${brl(tot)}${cx?`<br>${brl(cx)} já separados · ${brl(cents(tot-cx))} ${tot-cx>0.004?'saem da conta agora':'a tirar da conta'}`:''}</div></div><button type="button" class="sj-x" data-r="0" aria-label="Fechar">×</button></div>
    <div class="ed-grid">${contaSel('pfC','conj').replace('Sai de qual conta?','De qual conta saiu?')}</div><div class="modal-bt"><button type="button" class="btn cancela" data-r="0">Cancelar</button><button type="submit" class="btn">Marcar como paga</button></div></form>`,'unica');
   w.querySelector('form').addEventListener('submit',e=>{e.preventDefault();f[id]=Object.assign({},f[id],{pago:true,conta:w.querySelector('#pfC').value});touch(ccKey(ano,cur));fim();render();});}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#view [data-act]');if(!a||antes(ano,cur))return;const t=a.dataset.act;
@@ -492,7 +492,7 @@ function montaRel(y,m,v){const q=visaoMes(y,m,v),an=antes(y,m),cs=q==='casa',L=y
     }};}
 comVisaoDe=(y,m,f,v)=>{if(REL)return f();REL=montaRel(y,m,v);try{return soVisao(y,m,f,v);}finally{REL=null;}};
 {const a=pdfRelatorio,b=pdfRenda,c=pdfGastoReal,p=pdfReembolso;pdfRelatorio=(y,m,...x)=>comVisaoDe(y,m,()=>a(y,m,...x));pdfRenda=(y,m)=>comVisaoDe(y,m,()=>b(y,m));pdfGastoReal=(y,m)=>comVisaoDe(y,m,()=>c(y,m));pdfReembolso=(y,m,q)=>comVisaoDe(y,m,()=>p(y,m,q));
- const d=itensReembolso,e=rendaItens,g=gastoRealItens;itensReembolso=(y,m)=>soVisao(y,m,()=>d(y,m));rendaItens=(y,m)=>soVisao(y,m,()=>e(y,m));gastoRealItens=(y,m)=>soVisao(y,m,()=>g(y,m));}
+ const d=itensReembolso,e=rendaItens,g=gastoRealItens;itensReembolso=(y,m)=>soVisao(y,m,()=>d(y,m));rendaItens=(y,m)=>soVisao(y,m,()=>e(y,m));gastoRealItens=(y,m)=>soVisao(y,m,()=>g(y,m));const h=itensReserva;itensReserva=(y,m)=>soVisao(y,m,()=>h(y,m));const r=htmlReserva;htmlReserva=(y,m)=>r(y,m)+(ESCOLHA==='meu'&&juntos()?'<div class="note">Aqui aparecem só as suas compras. As compras "Dos dois" estão nas finanças conjuntas.</div>':'');}
 /* o backup leva também o que é da casa */
 {const o=exportar;exportar=function(){const D=DOCS,N={};for(const k in D)if(!coberta(k))N[k]=D[k];for(const k in B().itens)N[k]={data:CasaSync.monta(k,CasaSync.vivos(B(),k))};DOCS=N;try{o();}finally{DOCS=D;}};}
 casaCoberta=coberta;casaNomes=nomes;casaMembros=membros;
